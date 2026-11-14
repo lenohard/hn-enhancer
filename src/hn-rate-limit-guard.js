@@ -4,12 +4,16 @@
  * When too many requests arrive from one IP in a short window, HN answers with
  * HTTP 503 and a stub page whose only content is
  * "Sorry, we're not able to serve your requests this quickly."
- * Every HN page view costs several same-origin requests (html, news.css,
- * y18.svg, hn.js, ...), so opening a handful of stories at once is enough to
- * trip the limiter — especially behind a shared proxy IP.
+ * Only document requests count against that budget (news.css / hn.js / y18.svg
+ * measured free: 40 static fetches left the budget untouched). From a full
+ * budget 60 back-to-back page loads still pass, so ordinary browsing alone does
+ * not trip the limiter — the usual cause is a shared egress IP (VPN / proxy)
+ * whose budget other users have already spent, which is exactly when a reload
+ * a few seconds later succeeds.
  *
  * Instead of leaving the user to click "reload" over and over, this guard
  * re-loads the page with exponential backoff and shows how long it waits.
+ * Each attempt costs a single document request, so the backoff is cheap.
  * It never retries a healthy page, and it stops after MAX_ATTEMPTS so a
  * long-lived block is not hammered further.
  */
