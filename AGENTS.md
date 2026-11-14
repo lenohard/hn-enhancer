@@ -97,6 +97,7 @@ hn-enhancer/
 │   ├── ui-components.js         # UI 组件
 │   ├── hub-panel.js             # Hub 面板
 │   ├── markdown-utils.js        # Markdown 处理工具
+│   ├── hn-rate-limit-guard.js   # HN 限流页自动重试（独立 content script）
 │   ├── adapters/
 │   │   ├── site-adapter.js      # 抽象基类
 │   │   ├── hn-adapter.js        # HN 适配器
@@ -304,6 +305,18 @@ hn-enhancer/
 
 - `convertMarkdownToHTML()`: Markdown 到 HTML 转换
 - `replacePathsWithCommentLinks()`: 替换路径为评论链接
+
+### 12. HN 限流自动重试 (src/hn-rate-limit-guard.js)
+
+**作用**: HN 对单 IP 限流时（HTTP 503 页面只含 "Sorry, we're not able to serve your requests this quickly."），自动退避重试，替代手动按 reload。
+
+**关键行为**:
+
+- 独立 content script 条目，只匹配 `https://news.ycombinator.com/*`，`document_end` 运行，不依赖 `HNEnhancer` 初始化成功
+- 判定：页面文字含该句、无 `table.itemlist / .athing / .comtr`、正文 < 1200 字符（避免把引用该句的真实页面误判）
+- 退避 5s/10s/20s/30s/30s/30s（6 次），次数存 `sessionStorage.hnRateLimitRetry`；刷新后正常页自动清空
+- 右下角卡片显示倒计时，提供「立即重试」「停止自动重试」
+- 实测（2026-11-14）：HN 单 IP 预算约 25 请求/分钟（满桶后 1 秒内 25 连发全过，1/s 持续约 18 次后开始 503）；一次 HN 页面浏览 = 4-5 个同域请求，所以同时开几个帖子就会触发；共享机场出口 IP 时预算被别人分掉，更容易「总是」遇到
 
 ## 多站点架构 (2025-07-24)
 

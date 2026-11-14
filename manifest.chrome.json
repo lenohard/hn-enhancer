@@ -33,6 +33,15 @@
   "content_scripts": [
     {
       "matches": [
+        "https://news.ycombinator.com/*"
+      ],
+      "js": [
+        "src/hn-rate-limit-guard.js"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
         "https://news.ycombinator.com/*",
         "https://*.substack.com/*"
       ],
