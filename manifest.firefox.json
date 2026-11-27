@@ -38,6 +38,11 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://hn.algolia.com/*"],
+      "js": ["src/algolia-date-presets.js"],
+      "run_at": "document_end"
+    },
+    {
       "matches": [
         "https://news.ycombinator.com/*"
       ],

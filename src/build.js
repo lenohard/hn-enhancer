@@ -171,6 +171,7 @@ function copySrcDirectory(targetDir) {
     "prompts.js",
     "substack-domains.js",
     "hn-rate-limit-guard.js",
+    "algolia-date-presets.js",
     "hn-enhancer.js",
   ];
 
