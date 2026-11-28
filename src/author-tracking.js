@@ -6,7 +6,6 @@ class AuthorTracking {
 
     constructor(enhancer) {
         this.enhancer = enhancer;
-        this.popup = this.createAuthorPopup();
         this.postAuthor = this.getPostAuthor();
         this.userInfoCache = new Map();
         this.authorComments = this.createAuthorCommentsMap();
@@ -41,17 +40,6 @@ class AuthorTracking {
 
         this.authorComments = authorCommentsMap;
         return authorCommentsMap;
-    }
-
-    /**
-     * Creates a popup for displaying author information
-     * @returns {Element} The popup element
-     */
-    createAuthorPopup() {
-        const popup = document.createElement('div');
-        popup.className = 'author-popup';
-        document.body.appendChild(popup);
-        return popup;
     }
 
     /**
@@ -155,45 +143,6 @@ class AuthorTracking {
 
         const targetComment = comments[targetIndex];
         this.enhancer.navigation.setCurrentComment(targetComment);
-    }
-
-    /**
-     * Sets up user hover functionality
-     */
-    setupUserHover() {
-        document.querySelectorAll('.hnuser').forEach(authorElement => {
-            authorElement.addEventListener('mouseenter', async (e) => {
-                const username = e.target.textContent.replace(/[^a-zA-Z0-9_-]/g, '');
-                const userInfo = await this.getCachedUserInfo(username, () => this.enhancer.apiClient.fetchUserInfo(username));
-
-                if (userInfo) {
-                    this.popup.innerHTML = `
-                        <strong>${username}</strong><br>
-                        Karma: ${userInfo.karma}<br>
-                        About: ${userInfo.about}
-                      `;
-
-                    const rect = e.target.getBoundingClientRect();
-                    this.popup.style.left = `${rect.left}px`;
-                    this.popup.style.top = `${rect.bottom + window.scrollY + 5}px`;
-                    this.popup.style.display = 'block';
-                }
-            });
-        });
-
-        // Add global event listeners to close the user popup on Esc key or click outside the user element
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                this.popup.style.display = 'none';
-            }
-        });
-
-        // Add event listener for clicks outside the popup
-        document.addEventListener('click', (e) => {
-            if (!this.popup.contains(e.target) && !e.target.classList.contains('hnuser')) {
-                this.popup.style.display = 'none';
-            }
-        });
     }
 
     cacheUserComment(username, commentElement) {

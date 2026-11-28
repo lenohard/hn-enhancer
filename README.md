@@ -44,7 +44,7 @@ Transform your Hacker News experience with intelligent navigation, AI-powered su
     * Comment count display
 
 * **Rich User Interactions**
-    * User profile previews on hover
+    * Manual karma lookup in comment statistics
     * Resizable summary panel
     * Comment path tracking and navigation
 

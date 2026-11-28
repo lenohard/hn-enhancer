@@ -506,9 +506,6 @@ window.HNEnhancer = class HNEnhancer {
       this.refreshBookmarksDisplay();
       this.refreshSavedCommentsDisplay();
 
-      // Set up the hover events on all user elements
-      this.authorTracking.setupUserHover();
-
       // Append and populate the statistics panel
     const commentTreeTable = document.querySelector("table.comment-tree");
     if (commentTreeTable && this.statisticsPanel) {
@@ -531,8 +528,8 @@ window.HNEnhancer = class HNEnhancer {
     } // end if (commentTreeTable...)
     } // end if (isHN)
 
-    // Auto-open summary panel when cache exists
-    {
+    // HN summaries are loaded on demand; page initialization must not probe servers.
+    if (!isHN) {
       const postId = this.domUtils.getCurrentHNItemId();
       if (postId && this.summarization) {
         this.summarization.autoOpenSummaryPanel(postId).catch((error) => {
@@ -905,6 +902,12 @@ window.HNEnhancer = class HNEnhancer {
         return;
       }
 
+      // Holding a navigation shortcut must not open many tabs or requests.
+      if (e.repeat && (e.key === "o" || (e.key === "c" && this.isHomePage))) {
+        e.preventDefault();
+        return;
+      }
+
       this.logDebug(`Pressed key: ${e.key}. Shift key: ${e.shiftKey}`);
 
       const currentTime = Date.now();
@@ -1235,12 +1238,11 @@ window.HNEnhancer = class HNEnhancer {
         }
       },
       c: () => {
-        // Collapse/expand current comment
-        if (this.currentComment) {
-          const toggleLink = this.currentComment.querySelector(".togg");
-          if (toggleLink) {
-            toggleLink.click();
-          }
+        // Collapse/expand current HN comment without writing to the server.
+        if (this.currentComment && this.adapter?.setBlocksCollapsed) {
+          this.adapter.setBlocksCollapsed(
+            [this.currentComment], !this.adapter.isBlockCollapsed(this.currentComment)
+          );
         }
       },
       o: () => {
@@ -1675,196 +1677,30 @@ window.HNEnhancer = class HNEnhancer {
   }
 
   toggleGrandchildrenForAllRoots() {
-    const allComments = document.querySelectorAll(".athing.comtr");
-    const rootComments = Array.from(allComments).filter((comment) => {
-      const indentImg = comment?.querySelector?.(".ind img");
-      if (!indentImg) {
-        return true;
-      }
-      const width = parseInt(indentImg.getAttribute("width") || "0", 10);
-      return !Number.isFinite(width) || width <= 0;
-    });
-
-    if (!rootComments.length) {
-      console.warn(
-        "toggleGrandchildrenForAllRoots: No root comments found on this page."
-      );
-      return;
-    }
-
-    const directChildren = rootComments
-      .flatMap((rootComment) => {
-        const children = this.domUtils.getDirectChildComments(rootComment);
-        this.logDebug(
-          `[HNE] Root ${rootComment.id} has ${children.length} direct children`
-        );
-        return children;
-      })
-      .filter((child) => child instanceof HTMLElement);
-
-    if (!directChildren.length) {
-      this.logDebug(
-        "toggleGrandchildrenForAllRoots: No direct child comments found to toggle."
-      );
-      return;
-    }
-
-    const referenceChild = directChildren.find((child) =>
-      child instanceof HTMLElement
+    const roots = this.adapter.getAllCommentRows().filter(
+      (row) => this.adapter.getBlockIndentLevel(row) === 0
     );
-    const shouldCollapse = referenceChild
-      ? !this._isCommentCollapsed(referenceChild)
-      : true;
-
-    this.logDebug(
-      `toggleGrandchildrenForAllRoots: action=${shouldCollapse ? "collapse" : "expand"} for ${directChildren.length} direct children`
-    );
-
-    directChildren.forEach((child) => {
-      const isCollapsed = this._isCommentCollapsed(child);
-      if (shouldCollapse && !isCollapsed) {
-        this.logDebug("Collapsing child comment:", child.id);
-        this._toggleComment(child);
-      } else if (!shouldCollapse && isCollapsed) {
-        this.logDebug("Expanding child comment:", child.id);
-        this._toggleComment(child);
-      }
-    });
+    const children = roots.flatMap((root) => this.domUtils.getDirectChildComments(root));
+    if (children.length) {
+      this.adapter.setBlocksCollapsed(children, !this.adapter.isBlockCollapsed(children[0]));
+    }
   }
 
-  /**
-   * Toggles the collapse state of all grandchildren of a given comment.
-   * It determines whether to collapse or expand based on the state of the first grandchild found.
-   * @param {HTMLElement} commentElement - The parent comment element whose grandchildren should be toggled.
-   */
+  /** Toggle all descendants below the direct replies, without native clicks. */
   toggleGrandchildrenCollapse(commentElement) {
-    if (!commentElement) {
-      console.warn("[HNE] toggleGrandchildrenCollapse: commentElement is null");
-      return;
+    const parentDepth = this.adapter.getBlockIndentLevel(commentElement);
+    const rows = this.adapter.getAllCommentRows();
+    const index = rows.indexOf(commentElement);
+    if (index === -1) return;
+
+    const descendants = [];
+    for (let i = index + 1; i < rows.length; i++) {
+      const depth = this.adapter.getBlockIndentLevel(rows[i]);
+      if (depth <= parentDepth) break;
+      if (depth > parentDepth + 1) descendants.push(rows[i]);
     }
-    this.logDebug("Toggling grandchildren for:", commentElement.id);
-    if (!commentElement) {
-      console.warn("[HNE] toggleGrandchildrenCollapse: commentElement is null");
-      return;
-    }
-    this.logDebug("Toggling grandchildren for:", commentElement.id);
-
-    // Use the static method from DomUtils
-    const directChildren = this.domUtils.getDirectChildComments(commentElement);
-    let firstGrandchildState = null; // null: none found, false: expanded, true: collapsed
-
-    // Determine the state based on the first grandchild found
-    for (const child of directChildren) {
-      const grandchildren = this.domUtils.getDirectChildComments(child); // Use the static method
-      if (grandchildren.length > 0) {
-        firstGrandchildState = this._isCommentCollapsed(grandchildren[0]); // Use the correct helper method
-        this.logDebug(
-          `First grandchild (${grandchildren[0].id}) state: ${
-            firstGrandchildState ? "collapsed" : "expanded"
-          }`
-        );
-        break; // Found the state, no need to check further
-      } else {
-        console.log(`[HNE] No grandchildren found for child ${child.id}`);
-      }
-    }
-
-    // Default action is to collapse if no grandchildren found or first is expanded
-    const shouldCollapse =
-      firstGrandchildState === null || firstGrandchildState === false;
-    this.logDebug(
-      `Action determined: ${shouldCollapse ? "Collapse" : "Expand"}`
-    );
-
-    // Temporarily override HN's collapse function to prevent network requests
-    const originalCollapse = window.collapse;
-    // Define a temporary function that mimics basic DOM toggle without network call
-    // Note: This assumes HN's structure and might need adjustment if HN changes.
-    // It also assumes 'collapse' is globally accessible.
-    window.collapse = (event, id) => {
-      try {
-        // Try to find the row and toggle link based on event or id
-        let target = event?.target;
-        let row = target?.closest("tr.athing.comtr");
-        let toggleLink = target?.closest(".togg"); // Might be the link itself
-
-        if (!row && id) {
-          // Fallback using ID if event target isn't helpful (e.g., from .click())
-          const commentElement = document.getElementById(id);
-          row = commentElement?.closest("tr.athing.comtr");
-          toggleLink = commentElement?.querySelector(".togg");
-        }
-
-        if (row && toggleLink) {
-          const isCurrentlyCollapsed =
-            row.classList.contains("noshow") ||
-            toggleLink.textContent.includes("[+]");
-          row.classList.toggle("noshow", !isCurrentlyCollapsed);
-          toggleLink.textContent = isCurrentlyCollapsed ? "[−]" : "[+]";
-
-          // Also toggle comment body/reply visibility directly for robustness
-          const commentBody = row.querySelector(".comment");
-          const replyLink = row.querySelector(".reply");
-          if (commentBody)
-            commentBody.style.display = isCurrentlyCollapsed ? "" : "none";
-          if (replyLink)
-            replyLink.style.display = isCurrentlyCollapsed ? "" : "none";
-        } else {
-          console.warn(
-            "[HNE Temp Collapse] Could not find row or toggle link for event/id:",
-            event,
-            id
-          );
-        }
-        // Prevent HN's default event handling if event is available
-        if (event) {
-          event.preventDefault?.();
-          event.stopPropagation?.();
-        }
-      } catch (err) {
-        console.error("[HNE Temp Collapse] Error:", err);
-      }
-      // *** Intentionally skip the original network request part ***
-    };
-
-    try {
-      // Apply the action to all descendants using the overridden collapse
-      directChildren.forEach((child) => {
-        const descendantIds = this.domUtils
-          .getDescendantComments(child)
-          .map((desc) => desc.id);
-
-        const descendantElements = descendantIds
-          .map((id) => this.domUtils.findCommentElementById(id))
-          .filter((element) => element instanceof HTMLElement);
-
-        this.logDebug(
-          `[HNE] Child ${child.id} has ${descendantElements.length} descendant nodes`
-        );
-
-        descendantElements.forEach((descendant) => {
-          const isCollapsed = this._isCommentCollapsed(descendant);
-          if (shouldCollapse && !isCollapsed) {
-            this.logDebug("Collapsing descendant:", descendant.id);
-            this._toggleComment(descendant); // This will now call the temporary window.collapse via .click()
-          } else if (!shouldCollapse && isCollapsed) {
-            this.logDebug("Expanding descendant:", descendant.id);
-            this._toggleComment(descendant); // This will now call the temporary window.collapse via .click()
-          }
-        });
-      });
-    } finally {
-      // Restore the original collapse function
-      if (originalCollapse) {
-        window.collapse = originalCollapse;
-        this.logDebug("Restored original window.collapse function.");
-      } else {
-        // If original didn't exist, remove our temporary one
-        delete window.collapse;
-        this.logDebug(
-          "Removed temporary window.collapse function (original did not exist)."
-        );
-      }
+    if (descendants.length) {
+      this.adapter.setBlocksCollapsed(descendants, !this.adapter.isBlockCollapsed(descendants[0]));
     }
   }
 
@@ -2066,52 +1902,6 @@ window.HNEnhancer = class HNEnhancer {
   }
 
   // --- Helper Methods for Grandchildren Toggling ---
-
-  /**
-   * Checks if a comment element is currently collapsed.
-   * @param {HTMLElement} commentElement - The comment element to check.
-   * @returns {boolean} True if the comment is collapsed, false otherwise.
-   * @private
-   */
-  _isCommentCollapsed(commentElement) {
-    if (!commentElement) {
-      console.warn("[HNE] _isCommentCollapsed: commentElement is null");
-      return false;
-    }
-    const parentRow = commentElement?.closest("tr");
-
-    // Class-based checks are the most reliable collapsed indicators
-    if (parentRow?.classList.contains("noshow")) return true;
-    if (parentRow?.style.display === "none") return true;
-
-    // Fallback to toggle text: check FOR collapsed indicators instead of
-    // assuming what the expanded indicator looks like (HN uses en-dash [–]
-    // for expanded, not ASCII hyphen [-]).
-    const toggleLink = commentElement.querySelector(".togg");
-    if (!toggleLink) return false;
-    const toggleText = toggleLink.textContent || "";
-    // HN native collapsed: "[N more]"; extension temp override collapsed: "[+]"
-    return toggleText.includes("more]") || toggleText.includes("[+]");
-  }
-
-  /**
-   * Toggles the collapsed state of a comment by clicking its toggle link.
-   * @param {HTMLElement} commentElement - The comment element to toggle.
-   * @returns {boolean} True if the toggle was successful, false otherwise.
-   * @private
-   */
-  _toggleComment(commentElement) {
-    const toggleLink = commentElement?.querySelector(".togg");
-    if (toggleLink) {
-      toggleLink.click();
-      return true;
-    }
-    console.warn(
-      "[HNE] Could not find .togg link to click for:",
-      commentElement?.id
-    );
-    return false;
-  }
 
   /**
    * Gets cached summary from hncompanion.com server

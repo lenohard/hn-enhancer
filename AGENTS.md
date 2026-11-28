@@ -97,7 +97,6 @@ hn-enhancer/
 │   ├── ui-components.js         # UI 组件
 │   ├── hub-panel.js             # Hub 面板
 │   ├── markdown-utils.js        # Markdown 处理工具
-│   ├── hn-rate-limit-guard.js   # HN 限流页自动重试（独立 content script）
 │   ├── adapters/
 │   │   ├── site-adapter.js      # 抽象基类
 │   │   ├── hn-adapter.js        # HN 适配器
@@ -267,13 +266,12 @@ hn-enhancer/
 
 - 创建作者评论映射
 - 在同一作者的评论之间导航
-- 显示用户信息弹窗
+- 缓存手动查询得到的作者资料
 
 **关键方法**:
 
 - `createAuthorCommentsMap()`: 创建作者评论映射
 - `navigateAuthorComments()`: 导航作者评论
-- `setupUserHover()`: 设置用户悬停功能
 
 ### 10. UIComponents (src/ui-components.js)
 
@@ -306,18 +304,12 @@ hn-enhancer/
 - `convertMarkdownToHTML()`: Markdown 到 HTML 转换
 - `replacePathsWithCommentLinks()`: 替换路径为评论链接
 
-### 12. HN 限流自动重试 (src/hn-rate-limit-guard.js)
+### 12. HN 请求边界
 
-**作用**: HN 对单 IP 限流时（HTTP 503 页面只含 "Sorry, we're not able to serve your requests this quickly."），自动退避重试，替代手动按 reload。
-
-**关键行为**:
-
-- 独立 content script 条目，只匹配 `https://news.ycombinator.com/*`，`document_end` 运行，不依赖 `HNEnhancer` 初始化成功
-- 判定：页面文字含该句、无 `table.itemlist / .athing / .comtr`、正文 < 1200 字符（避免把引用该句的真实页面误判）
-- 退避 5s/10s/20s/30s/30s/30s（6 次），次数存 `sessionStorage.hnRateLimitRetry`；刷新后正常页自动清空
-- 右下角卡片显示倒计时，提供「立即重试」「停止自动重试」
-- 实测（2026-11-14）：只有 **HTML 文档请求**计数；静态资源（news.css / hn.js / y18.svg）不占额度（40 个静态请求后动态额度仍满）。额度满时连发 60 个文档请求全过 → 单人正常浏览触不到上限；出现 503 时通常是**共享出口 IP**（机场节点）的预算已被别人用掉，隔几秒刷新往往就恢复（实测恢复 ≈3s）
-- 已打开的标签页本身不再发请求，也不花额度；消耗只发生在新的文档请求：刷新、点帖/点评论/more、新开标签、以及浏览器恢复会话时一次性重载多个 HN 标签
+- HN 限流页保持原样；扩展不挂载增强界面，不定时或跨标签重试。
+- HN 的 `hn.js` 在登录后每次原生 `.togg` 点击都发送 `GET /collapse`。扩展的批量折叠、键盘 `c`（评论页）和跳转自动展开统一调用 `HnAdapter.setBlocksCollapsed()`，只修改当前页面；用户手动点击原生折叠按钮不受拦截。不要对 `.togg` 调用 `.click()`，也不要尝试覆盖隔离世界里的 `window.collapse`。
+- HN 摘要只在用户主动打开或生成时查网络；作者悬停不请求资料，手动 Fetch Karma 继续使用 Algolia（非 HN 主站）。
+- 历史测试只比较过静态资源和文档请求，不能用来排除 `/collapse` 或推断首次 503 来自共享出口。
 
 ## 多站点架构 (2025-07-24)
 
@@ -621,11 +613,11 @@ The current summarization caching implementation mixes summaries for entire post
 
 ### Root-Level Toggle Behaviour & Karma Fetch Throttling (2025-12-11)
 **Root toggle update**: The "Toggle GC" control now flips only the immediate child comments beneath each root. It inspects the first child to decide between collapse/expand and never touches deeper descendants, so root-level toggles no longer cascade unexpectedly.
-- `src/hn-enhancer.js`: `toggleGrandchildrenForAllRoots()` now flattens root comments into their direct children and calls `_toggleComment` on each child individually, logging the action for debugging.
+- `src/hn-enhancer.js`: `toggleGrandchildrenForAllRoots()` now flattens root comments into their direct children and passes the direct children as one local batch to `HnAdapter.setBlocksCollapsed()`.
 
-**Karma fetch throttling**: Author karma requests are capped at ~20 per page load and aggressively cached to stay gentle on Hacker News.
+**Karma fetch throttling**: Manual karma lookup checks up to 20 authors per run against Algolia and caches their profiles.
 - `src/hn-enhancer.js`: `buildKarmaStatistics()` scans at most `KARMA_FETCH_SCAN_LIMIT = 20` root authors and pauses `KARMA_FETCH_DELAY_MS = 2000` between uncached fetches (≈40 seconds worst case).
-- `src/author-tracking.js`: `AuthorTracking.USER_INFO_CACHE_TTL_MS` extends to 24 hours, while `HNEnhancer.KARMA_ERROR_CACHE_TTL_MS = 30000` ms softens retries after failures.
+- `src/author-tracking.js`: `AuthorTracking.USER_INFO_CACHE_TTL_MS` is 30 days, while `HNEnhancer.KARMA_ERROR_CACHE_TTL_MS = 30000` ms softens retries after failures.
 
 ### OpenAI Router Configuration & Streaming Test Fix (2025-12-19)
 **OpenAI Router naming**: Renamed "Local Router" to "OpenAI Router" in the UI to clarify its purpose as an OpenAI-compatible proxy.

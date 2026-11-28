@@ -6,6 +6,13 @@
         return;
     }
 
+    // Keep HN's server error page untouched and never schedule a retry.
+    if (location.hostname === "news.ycombinator.com" &&
+        !document.querySelector("table.itemlist, .athing, .comtr") &&
+        /not able to serve your requests this quickly/i.test(document.body?.textContent || "")) {
+        return;
+    }
+
     let hubGuardObserver = null;
 
     async function loadCustomDomains() {

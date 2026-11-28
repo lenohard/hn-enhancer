@@ -294,6 +294,9 @@ window.HnAdapter = class HnAdapter extends SiteAdapter {
         // Ensure we're working with the TR element
         const commentRow = block.closest('tr.athing.comtr') || block;
 
+        const indentAttr = commentRow.querySelector('.ind')?.getAttribute('indent');
+        if (indentAttr && /^\d+$/.test(indentAttr)) return Number(indentAttr);
+
         const indentImg = commentRow.querySelector('.ind img');
         if (!indentImg) {
             // No indent image — top-level comment (if it has an ID)
@@ -1001,7 +1004,6 @@ window.HnAdapter = class HnAdapter extends SiteAdapter {
     /**
      * Whether this comment row is collapsed.
      * HN native: expanded shows "[–]" (en-dash), collapsed shows "[N more]".
-     * Extension temp override: collapsed shows "[+]".
      * @param {HTMLElement} block
      * @returns {boolean}
      */
@@ -1048,16 +1050,34 @@ window.HnAdapter = class HnAdapter extends SiteAdapter {
             current = this.getBlockParent(current);
         }
 
-        for (const node of chain) {
-            // Hidden by a collapsed ancestor — expand the ancestor first, not this row.
-            if (node.classList.contains('noshow')) continue;
+        this.setBlocksCollapsed(chain, false);
+    }
 
-            if (this.isBlockCollapsed(node)) {
-                const toggleLink = node.querySelector('.togg');
-                if (toggleLink) {
-                    toggleLink.click();
-                }
-            }
+    /** Change collapse state locally; clicking HN's .togg sends /collapse when logged in. */
+    setBlocksCollapsed(blocks, collapsed) {
+        let changed = false;
+        for (const block of blocks) {
+            const row = this._normalizeBlock(block);
+            const toggle = row?.querySelector('.togg');
+            if (!toggle || this.isBlockCollapsed(row) === collapsed) continue;
+
+            row.classList.toggle('coll', collapsed);
+            row.querySelector('.votelinks')?.classList.toggle('nosee', collapsed);
+            row.querySelector('.comment')?.classList.toggle('noshow', collapsed);
+            const count = toggle.getAttribute('n');
+            toggle.textContent = collapsed ? (count ? `[${count} more]` : '[+]') : '[–]';
+            changed = true;
+        }
+        if (!changed) return;
+
+        // A collapsed row keeps its header visible unless an ancestor is collapsed.
+        // Recompute once per batch, preserving nested rows' independent collapse state.
+        const hiddenBy = [];
+        for (const row of this.getAllCommentRows()) {
+            const indent = this.getBlockIndentLevel(row);
+            while (hiddenBy.length && hiddenBy[hiddenBy.length - 1] >= indent) hiddenBy.pop();
+            row.classList.toggle('noshow', hiddenBy.length > 0);
+            if (this.isBlockCollapsed(row)) hiddenBy.push(indent);
         }
     }
 
