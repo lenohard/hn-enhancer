@@ -226,7 +226,13 @@ window.HnAdapter = class HnAdapter extends SiteAdapter {
      */
     getBlockAuthor(block) {
         if (!block) return '';
-        const authorElement = block.querySelector('.hnuser');
+        // HN no longer emits class="hnuser" on comment author links (verified
+        // against live markup 2026-12-05); keep the legacy selector first and
+        // fall back to the user profile link inside the comment head.
+        const authorElement =
+            block.querySelector('.hnuser') ||
+            block.querySelector('.comhead a[href^="user?id="]') ||
+            block.querySelector('a[href^="user?id="]');
         return authorElement ? authorElement.textContent.trim() : '';
     }
 

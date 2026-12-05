@@ -220,7 +220,11 @@ class DomUtils {
     }
     // Fallback original logic
     if (!commentElement) return null;
-    const authorElement = commentElement.querySelector(".hnuser");
+    // HN removed class="hnuser" from author links; fall back to the profile link.
+    const authorElement =
+      commentElement.querySelector(".hnuser") ||
+      commentElement.querySelector('.comhead a[href^="user?id="]') ||
+      commentElement.querySelector('a[href^="user?id="]');
     return authorElement ? authorElement.textContent.trim() : null;
   }
 
