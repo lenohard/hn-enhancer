@@ -308,7 +308,7 @@ hn-enhancer/
 
 - HN 限流页保持原样；扩展不挂载增强界面，不定时或跨标签重试。
 - HN 的 `hn.js` 在登录后每次原生 `.togg` 点击都发送 `GET /collapse`。扩展的批量折叠、键盘 `c`（评论页）和跳转自动展开统一调用 `HnAdapter.setBlocksCollapsed()`，只修改当前页面；用户手动点击原生折叠按钮不受拦截。不要对 `.togg` 调用 `.click()`，也不要尝试覆盖隔离世界里的 `window.collapse`。
-- HN 摘要只在用户主动打开或生成时查网络；作者悬停不请求资料，手动 Fetch Karma 继续使用 Algolia（非 HN 主站）。
+- HN 帖子页默认打开摘要侧栏并查询 hncompanion Server 摘要；`settings.autoSummary === true` 时改选 Local，有本地缓存直接展示、无缓存才自动生成，且自动流程不预取 Server。手动 Summary/切换会使待完成的自动打开失效；作者悬停不请求资料，手动 Fetch Karma 继续使用 Algolia（非 HN 主站）。
 - 历史测试只比较过静态资源和文档请求，不能用来排除 `/collapse` 或推断首次 503 来自共享出口。
 
 ## 多站点架构 (2025-07-24)

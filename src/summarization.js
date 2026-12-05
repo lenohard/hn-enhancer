@@ -50,6 +50,8 @@ class Summarization {
     this._summaryPathMap = new Map();
     this._summaryViewState = null;
     this._nextRequestPreviewOverride = null;
+    this._summaryInteractionVersion = 0;
+    this._autoOpenPromise = null;
   }
 
   setNextRequestPreviewOverride(override) {
@@ -98,6 +100,10 @@ class Summarization {
    */
   _clearViewState() {
     this._summaryViewState = null;
+  }
+
+  _markSummaryInteraction() {
+    this._summaryInteractionVersion += 1;
   }
 
   _ensureSummaryViewState(itemId, scopeCommentId = undefined) {
@@ -726,6 +732,7 @@ class Summarization {
    * @param {string|null} scopeCommentId - null for full post
    */
   async _switchSummaryScope(scopeCommentId) {
+    this._markSummaryInteraction();
     const state = this._summaryViewState;
     if (!state) return;
 
@@ -854,6 +861,7 @@ class Summarization {
    * @param {string} cacheKey - provider:model:language
    */
   _switchLocalCache(cacheKey) {
+    this._markSummaryInteraction();
     const state = this._summaryViewState;
     if (!state || state.selectedLocalCacheKey === cacheKey) return;
 
@@ -874,6 +882,7 @@ class Summarization {
    * @param {"local"|"server"} view
    */
   _switchSummaryView(view) {
+    this._markSummaryInteraction();
     const state = this._summaryViewState;
     if (!state) return;
     // Local always switchable (empty / cache / stream). Server needs cache and post scope.
@@ -905,6 +914,7 @@ class Summarization {
    * Summarizes a thread starting from a specific comment
    */
   async summarizeThread(comment, skipCache = false) {
+    this._markSummaryInteraction();
     try {
       const { hnItemId, targetCommentId } = this.extractCommentInfo(comment);
       if (!hnItemId || !targetCommentId) return;
@@ -961,10 +971,17 @@ class Summarization {
   }
 
   /**
-   * Opens the summary panel and shows cached Local / Server content.
-   * Does not start generation — use Generate in the panel or _generatePostSummary().
+   * Shared manual/automatic post-summary entry. Manual opens prefer Local;
+   * automatic opens may prefer Server, and autoSummary generates if uncached.
    */
-  async summarizeAllComments() {
+  async summarizeAllComments(options = {}) {
+    const {
+      automatic = false,
+      preferServer = false,
+      autoSummary = false,
+    } = options;
+    if (!automatic) this._markSummaryInteraction();
+    const interactionVersion = this._summaryInteractionVersion;
     if (!this.enhancer._useSelectionScope) {
       this.enhancer.adapter?.clearSelectionScope?.();
     }
@@ -983,38 +1000,50 @@ class Summarization {
         this.enhancer.summaryPanel.toggle();
       }
 
-      this._ensureSummaryViewState(itemId, null);
+      const state = this._ensureSummaryViewState(itemId, null);
+      if (automatic && state.generating) {
+        await this._renderSummaryView();
+        return;
+      }
 
       const [{ selected: localCache }, serverCache] = await Promise.all([
         this.loadLocalCaches(itemId),
-        this.enhancer.adapter?.supportsServerSummary?.()
+        !autoSummary && this.enhancer.adapter?.supportsServerSummary?.()
           ? this.enhancer.getCachedSummary(itemId)
           : Promise.resolve(null),
       ]);
-
-      const state = this._summaryViewState;
+      if (automatic && interactionVersion !== this._summaryInteractionVersion) {
+        return;
+      }
       state.serverCache = serverCache;
-
       if (state.generating?.isStreaming) {
         state.activeView = "local";
         await this._renderSummaryView();
         return;
       }
 
-      if (localCache || serverCache) {
-        await this._showCachedSummary(
-          itemId,
-          localCache,
-          serverCache,
-          localCache ? "local" : "server"
-        );
-      } else {
-        state.activeView = "local";
-        state.generating = null;
-        await this._renderSummaryView();
-        if (this.enhancer.adapter?.shouldAutoGeneratePostSummary?.()) {
-          await this._generatePostSummary();
-        }
+      const preferredView = autoSummary
+        ? "local"
+        : preferServer && serverCache
+          ? "server"
+          : localCache
+            ? "local"
+            : "server";
+      state.activeView = localCache || serverCache ? preferredView : "local";
+      state.generating = null;
+      await this._renderSummaryView();
+
+      const shouldGenerate = autoSummary
+        ? !localCache
+        : !automatic && this.enhancer.adapter?.shouldAutoGeneratePostSummary?.();
+      if (
+        shouldGenerate &&
+        (!automatic || interactionVersion === this._summaryInteractionVersion)
+      ) {
+        await this._generatePostSummary({
+          automatic,
+          loadServerCache: !autoSummary,
+        });
       }
     } catch (error) {
       this.handleError("Error opening summary panel", error);
@@ -1024,7 +1053,9 @@ class Summarization {
   /**
    * Generates (or regenerates) a local summary for the full post.
    */
-  async _generatePostSummary() {
+  async _generatePostSummary({ automatic = false, loadServerCache = true } = {}) {
+    if (!automatic) this._markSummaryInteraction();
+    const interactionVersion = this._summaryInteractionVersion;
     const itemId = this.enhancer.domUtils.getCurrentHNItemId();
     if (!itemId) {
       console.error(
@@ -1047,6 +1078,9 @@ class Summarization {
       }
 
       const { aiProvider, model } = await this.getAIProviderModel();
+      if (automatic && interactionVersion !== this._summaryInteractionVersion) {
+        return;
+      }
       if (!aiProvider) {
         this.showConfigureAIMessage();
         return;
@@ -1054,10 +1088,13 @@ class Summarization {
 
       const [{ selected: localCache }, serverCache] = await Promise.all([
         this.loadLocalCaches(itemId),
-        this.enhancer.adapter?.supportsServerSummary?.()
+        loadServerCache && this.enhancer.adapter?.supportsServerSummary?.()
           ? this.enhancer.getCachedSummary(itemId)
           : Promise.resolve(null),
       ]);
+      if (automatic && interactionVersion !== this._summaryInteractionVersion) {
+        return;
+      }
       state.serverCache = serverCache;
 
       // Detect article page (non-dedicated comments) → post-body-only summary
@@ -1072,12 +1109,16 @@ class Summarization {
             ? "Analyzing the article..."
             : "Analyzing all threads in this post...",
         aiProvider,
-        model
+        model,
+        { loadServerCache }
       );
 
       const { formattedComment, commentPathToIdMap } = isPostOnly
         ? await this._getPostBodyOnly()
         : await this.getHNThread(itemId);
+      if (automatic && interactionVersion !== this._summaryInteractionVersion) {
+        return;
+      }
       await this.summarizeTextWithAI(
         formattedComment,
         commentPathToIdMap,
@@ -1092,57 +1133,42 @@ class Summarization {
   }
 
   /**
-   * Auto-open summary panel on comments page load when Local or Server cache exists.
-   * Prefer Local when both exist; otherwise show whichever is available.
+   * Open the post summary on page load. Server is the default when available;
+   * the optional automatic-summary setting selects Local and generates only
+   * when no local cache exists, without first requesting the Server summary.
+   * Manual summary actions invalidate a pending automatic open.
    * @param {string} itemId
    */
   async autoOpenSummaryPanel(itemId) {
     if (!itemId || !this.enhancer.summaryPanel) return;
-    try {
-      const [{ selected: localCache }, serverCache] = await Promise.all([
-        this.loadLocalCaches(itemId),
-        this.enhancer.adapter?.supportsServerSummary?.()
-          ? this.enhancer.getCachedSummary(itemId)
-          : Promise.resolve(null),
-      ]);
+    if (this._autoOpenPromise) return this._autoOpenPromise;
 
-      if (!localCache && !serverCache) return;
-
-      if (!this.enhancer.summaryPanel.isVisible) {
-        this.enhancer.summaryPanel.toggle();
+    const interactionVersion = this._summaryInteractionVersion;
+    const autoOpen = (async () => {
+      let autoSummary = false;
+      try {
+        const data = await chrome.storage.sync.get("settings");
+        autoSummary = data.settings?.autoSummary === true;
+      } catch (error) {
+        console.warn("Could not read automatic summary setting:", error);
       }
+      if (interactionVersion !== this._summaryInteractionVersion) return;
 
-      await this._showCachedSummary(
-        itemId,
-        localCache,
-        serverCache,
-        localCache ? "local" : "server"
-      );
-    } catch (error) {
-      console.warn("Could not auto-open summary panel:", error);
-    }
-  }
+      await this.summarizeAllComments({
+        automatic: true,
+        preferServer: true,
+        autoSummary,
+      });
+    })();
 
-  /**
-   * Show a cached summary with persistent Local / Server tabs.
-   * @param {string} itemId - The HN post ID
-   * @param {object|null} localCache - Local cache data
-   * @param {object|null} serverCache - Server cache data
-   * @param {string} which - Which cache to show: "local" or "server"
-   */
-  async _showCachedSummary(itemId, localCache, serverCache, which) {
-    const state = this._ensureSummaryViewState(itemId);
-    await this.loadLocalCaches(itemId, {
-      selectKey: localCache ? this._localCacheKey(localCache) : null,
-      selectLatest: !localCache,
-    });
-    state.serverCache = serverCache;
-    if (which === "local" || which === "server") {
-      state.activeView = which;
-    } else {
-      state.activeView = localCache ? "local" : "server";
+    this._autoOpenPromise = autoOpen;
+    try {
+      await autoOpen;
+    } finally {
+      if (this._autoOpenPromise === autoOpen) {
+        this._autoOpenPromise = null;
+      }
     }
-    await this._renderSummaryView();
   }
 
   /**
@@ -1599,7 +1625,7 @@ class Summarization {
   /**
    * Show loading under Local tab; Server tab stays clickable if cache exists.
    */
-  showLoadingMessage(title, metadata, aiProvider, model) {
+  showLoadingMessage(title, metadata, aiProvider, model, options = {}) {
     const itemId = this.enhancer.domUtils.getCurrentHNItemId();
     const state = this._ensureSummaryViewState(itemId);
     const modelInfo = aiProvider
@@ -1621,14 +1647,15 @@ class Summarization {
     this._renderSummaryView();
 
     // Best-effort: fill Local/Server so tabs become clickable mid-generation
-    this._seedCachesForTabs(itemId);
+    this._seedCachesForTabs(itemId, options.loadServerCache !== false);
   }
 
   /**
    * Lazily load local/server caches into view state without blocking generation.
    * @param {string} itemId
+   * @param {boolean} loadServerCache
    */
-  async _seedCachesForTabs(itemId) {
+  async _seedCachesForTabs(itemId, loadServerCache = true) {
     const state = this._ensureSummaryViewState(itemId);
     try {
       const tasks = [];
@@ -1641,6 +1668,7 @@ class Summarization {
         );
       }
       if (
+        loadServerCache &&
         this._isPostScope(state) &&
         !state.serverCache &&
         this.enhancer.adapter?.supportsServerSummary?.()

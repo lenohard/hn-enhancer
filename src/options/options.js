@@ -118,6 +118,7 @@ async function saveSettings() {
       providerSelection: "openai-router",
       language: fieldValue("language-select", "en"),
       streamingEnabled: fieldChecked("streaming-enabled"),
+      autoSummary: fieldChecked("auto-summary"),
       bodyEnabled: fieldChecked("body-enabled", true),
       imagesEnabled: fieldChecked("images-enabled"),
       screenshotEnabled: fieldChecked("screenshot-enabled"),
@@ -731,6 +732,9 @@ async function loadSettings() {
         document.getElementById("streaming-enabled").checked =
           settings.streamingEnabled;
       }
+
+      document.getElementById("auto-summary").checked =
+        settings.autoSummary === true;
 
       if (settings.imagesEnabled !== undefined) {
         document.getElementById("images-enabled").checked =

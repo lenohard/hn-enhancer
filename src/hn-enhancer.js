@@ -528,14 +528,13 @@ window.HNEnhancer = class HNEnhancer {
     } // end if (commentTreeTable...)
     } // end if (isHN)
 
-    // HN summaries are loaded on demand; page initialization must not probe servers.
-    if (!isHN) {
-      const postId = this.domUtils.getCurrentHNItemId();
-      if (postId && this.summarization) {
-        this.summarization.autoOpenSummaryPanel(postId).catch((error) => {
-          console.warn("Auto-open summary panel failed:", error);
-        });
-      }
+    // Open the summary sidebar on supported post pages. HN prefers its Server
+    // summary; the optional automatic-summary setting uses Local instead.
+    const postId = this.domUtils.getCurrentHNItemId();
+    if (postId && this.summarization) {
+      this.summarization.autoOpenSummaryPanel(postId).catch((error) => {
+        console.warn("Auto-open summary panel failed:", error);
+      });
     }
 
     // Deep-link: item?id=POST#COMMENT_ID → scroll + keyboard focus
@@ -1254,6 +1253,7 @@ window.HNEnhancer = class HNEnhancer {
       },
       s: () => {
         if (this.summaryPanel.isVisible) {
+          this.summarization?._markSummaryInteraction();
           this.summaryPanel.toggle();
           return;
         }
