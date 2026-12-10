@@ -393,7 +393,8 @@ window.HNEnhancer = class HNEnhancer {
     );
     this._docListeners = [];
     this.summaryPanel?.panel?.remove();
-    this.statisticsPanel?.panel?.remove?.();
+    // statisticsPanel is the panel Element itself, not a wrapper with .panel
+    this.statisticsPanel?.remove?.();
     document
       .querySelectorAll(
         '.help-icon, .keyboard-help-modal, .hn-hub-panel, .hn-selection-fab, .hn-save-toast'
@@ -509,6 +510,11 @@ window.HNEnhancer = class HNEnhancer {
       // Append and populate the statistics panel
     const commentTreeTable = document.querySelector("table.comment-tree");
     if (commentTreeTable && this.statisticsPanel) {
+      // A previous instance (re-init or second injection) may have left its
+      // panel in the DOM; keep exactly one statistics panel on the page.
+      document.querySelectorAll(".hn-statistics-panel").forEach((el) => {
+        if (el !== this.statisticsPanel) el.remove();
+      });
       commentTreeTable.parentNode.insertBefore(
         this.statisticsPanel,
         commentTreeTable
