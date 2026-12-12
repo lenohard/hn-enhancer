@@ -309,6 +309,9 @@ hn-enhancer/
 - HN 限流页保持原样；扩展不挂载增强界面，不定时或跨标签重试。
 - HN 的 `hn.js` 在登录后每次原生 `.togg` 点击都发送 `GET /collapse`。扩展的批量折叠、键盘 `c`（评论页）和跳转自动展开统一调用 `HnAdapter.setBlocksCollapsed()`，只修改当前页面；用户手动点击原生折叠按钮不受拦截。不要对 `.togg` 调用 `.click()`，也不要尝试覆盖隔离世界里的 `window.collapse`。
 - HN 帖子页默认打开摘要侧栏并查询 hncompanion Server 摘要；`settings.autoSummary === true` 时改选 Local，有本地缓存直接展示、无缓存才自动生成，且自动流程不预取 Server。手动 Summary/切换会使待完成的自动打开失效；作者悬停不请求资料，手动 Fetch Karma 继续使用 Algolia（非 HN 主站）。
+- 自动打开只对 HN 生效（2026-12-12）：YouTube / Substack 不自动打开、不自动生成，摘要只能由用户手动触发（`s` 键或 Hub 面板的 Summary 按钮）。
+- 摘要面板的开关：`s` 键与 Hub 面板的 Summary 按钮行为一致——面板已开则关闭。用户主动关闭后（`SummaryPanel.userClosed`），后续流式/缓存渲染不再把面板顶开；任何显式打开都会清除该标记。
+- `dispose()` 会移除 keydown 监听并释放 `window.__HNEnhancerKeydownBound`，否则 SPA 跨 adapter 导航（如 YouTube 首页 → watch 页）后新建的 enhancer 拿不到任何快捷键，`s` 失效、面板无法开关。
 - 历史测试只比较过静态资源和文档请求，不能用来排除 `/collapse` 或推断首次 503 来自共享出口。
 
 ## 多站点架构 (2025-07-24)

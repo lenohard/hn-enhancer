@@ -88,8 +88,15 @@ class HubPanel {
     summaryBtn.type = 'button';
     summaryBtn.className = 'hn-hub-action';
     summaryBtn.textContent = 'Summary';
-    summaryBtn.title = 'Summarize post (s)';
+    summaryBtn.title = 'Toggle summary panel (s)';
     summaryBtn.addEventListener('click', async () => {
+      const panel = this.enhancer.summaryPanel;
+      if (panel?.isVisible) {
+        // Same behavior as the `s` shortcut: close the open panel.
+        this.enhancer.summarization?._markSummaryInteraction();
+        panel.close();
+        return;
+      }
       this.enhancer.clearSelectionScope?.();
       await this.enhancer.summarization?.summarizeAllComments();
     });

@@ -392,6 +392,15 @@ window.HNEnhancer = class HNEnhancer {
       document.removeEventListener(type, fn, opts)
     );
     this._docListeners = [];
+    this._urlObserver?.disconnect();
+    this._urlObserver = null;
+    // The keydown listener was removed above; release the global guard so the
+    // next enhancer (SPA navigation across adapters, e.g. YouTube home → watch)
+    // binds its own shortcuts instead of inheriting a dead one.
+    if (this._keydownBound) {
+      window.__HNEnhancerKeydownBound = false;
+      this._keydownBound = false;
+    }
     this.summaryPanel?.panel?.remove();
     // statisticsPanel is the panel Element itself, not a wrapper with .panel
     this.statisticsPanel?.remove?.();
@@ -534,9 +543,11 @@ window.HNEnhancer = class HNEnhancer {
     } // end if (commentTreeTable...)
     } // end if (isHN)
 
-    // Open the summary sidebar on supported post pages. HN prefers its Server
+    // Open the summary sidebar on HN post pages only. HN prefers its Server
     // summary; the optional automatic-summary setting uses Local instead.
-    const postId = this.domUtils.getCurrentHNItemId();
+    // Other sites (YouTube, Substack) stay on demand: nothing opens, and
+    // nothing is generated, until the user asks for it.
+    const postId = isHN ? this.domUtils.getCurrentHNItemId() : null;
     if (postId && this.summarization) {
       this.summarization.autoOpenSummaryPanel(postId).catch((error) => {
         console.warn("Auto-open summary panel failed:", error);
@@ -557,7 +568,7 @@ window.HNEnhancer = class HNEnhancer {
     // close the summary panel so stale content doesn't persist.
     if (!isHN && this.summaryPanel) {
       let lastUrl = location.href;
-      const urlObserver = new MutationObserver(() => {
+      this._urlObserver = new MutationObserver(() => {
         if (location.href !== lastUrl) {
           lastUrl = location.href;
           if (this.summaryPanel.isVisible) {
@@ -569,7 +580,7 @@ window.HNEnhancer = class HNEnhancer {
           }, 300);
         }
       });
-      urlObserver.observe(document.body, { childList: true, subtree: true });
+      this._urlObserver.observe(document.body, { childList: true, subtree: true });
     }
   }
 
@@ -848,9 +859,10 @@ window.HNEnhancer = class HNEnhancer {
   }
 
   setupKeyBoardShortcuts() {
-    // 防止重复绑定 keydown 事件
+    // 防止重复绑定 keydown 事件（dispose() 会释放该标记并移除监听）
     if (window.__HNEnhancerKeydownBound) return;
     window.__HNEnhancerKeydownBound = true;
+    this._keydownBound = true;
     // Shortcut keys specific to the Comments page
     const doubleKeyShortcuts = {
       comments: {
@@ -1260,7 +1272,8 @@ window.HNEnhancer = class HNEnhancer {
       s: () => {
         if (this.summaryPanel.isVisible) {
           this.summarization?._markSummaryInteraction();
-          this.summaryPanel.toggle();
+          // Explicit close: streaming/render updates must not reopen it.
+          this.summaryPanel.close();
           return;
         }
         // Open panel and show cached Local / Server summary (no auto-generation)

@@ -11,6 +11,9 @@ class SummaryPanel {
     this.resizer = this.createResizer();
     this.fixed = mountTarget === document.body;
 
+    /** True after the user closes the panel on purpose; content updates must not reopen it. */
+    this.userClosed = false;
+
     this.isResizing = false;
     this.startX = 0;
     this.startWidth = 0;
@@ -176,6 +179,8 @@ class SummaryPanel {
     if (!this.panel) return;
 
     if (!this.isVisible) {
+      // Any explicit open re-enables auto-show on subsequent content updates.
+      this.userClosed = false;
       if (this.fixed) {
         this.panel.style.display = "block";
       } else {
@@ -204,10 +209,21 @@ class SummaryPanel {
     }
   }
 
+  /**
+   * Explicit user close. Unlike a bare toggle(), later content updates
+   * (streaming chunks, cache refreshes) leave the panel closed.
+   */
+  close() {
+    this.userClosed = true;
+    if (this.isVisible) {
+      this.toggle();
+    }
+  }
+
   updateContent({ title, metadata, text }) {
     if (!this.panel) return;
 
-    if (!this.isVisible) {
+    if (!this.isVisible && !this.userClosed) {
       this.toggle();
     }
 
