@@ -222,7 +222,8 @@ function copySrcDirectory(targetDir) {
   const libSourcePath = path.join("src", "lib");
   const libDestPath = path.join(srcTargetPath, "lib");
   fs.mkdirSync(libDestPath, { recursive: true });
-  fs.copyFileSync("node_modules/temml/dist/temml.min.js", path.join(libDestPath, "temml.min.js"));
+  // The minified bundle contains a literal U+FFFF, rejected by Chromium content scripts.
+  fs.copyFileSync("node_modules/temml/dist/temml.js", path.join(libDestPath, "temml.js"));
   fs.copyFileSync("node_modules/temml/LICENSE", path.join(libDestPath, "temml.LICENSE"));
   if (fs.existsSync(libSourcePath)) {
     const libFiles = fs.readdirSync(libSourcePath).filter(f => f.endsWith('.js'));
