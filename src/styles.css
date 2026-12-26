@@ -708,19 +708,49 @@ tr.athing.comtr.noshow .comhead .togg {
     overflow-y: auto; /* Allow scrolling if content overflows viewport */
 }
 
-/* Specific chat modal content styling */
+#hn-enhancer-chat-modal {
+    z-index: 2147483001;
+    font: 14px/1.5 Verdana, Geneva, sans-serif;
+    color: #333;
+}
+
 .chat-modal-content {
-    background-color: #f6f6ef; /* HN background */
-    padding: 20px;
+    background-color: #f6f6ef;
+    box-sizing: border-box;
+    padding: clamp(10px, 2vw, 20px);
     border-radius: 8px;
-    max-width: 700px; /* Wider than help modal */
-    width: 80%;
-    max-height: 85vh; /* Limit height */
+    width: min(700px, calc(100vw - 24px));
+    height: min(680px, 85dvh);
     display: flex;
-    flex-direction: column; /* Stack header, conversation, input */
-    position: relative; /* For close button positioning */
+    flex-direction: column;
+    position: relative;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
     border: 1px solid #ccc;
+}
+
+.chat-modal-content.is-expanded {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+}
+
+#hn-enhancer-chat-modal button {
+    box-sizing: border-box;
+    flex: none;
+    min-width: 0;
+    min-height: 0;
+    width: auto;
+    margin: 0;
+    font-family: inherit;
+}
+
+.chat-resize-button {
+    padding: 4px 8px;
+    border: 1px solid #d8d8d2;
+    border-radius: 4px;
+    background: white;
+    color: #555;
+    font-size: 12px;
+    cursor: pointer;
 }
 
 .chat-modal-content .modal-header {
@@ -734,9 +764,9 @@ tr.athing.comtr.noshow .comhead .togg {
 }
 
 .chat-modal-content .modal-header h2 {
-    margin: 0;
-    color: #ff6600; /* HN orange */
-    font-size: 18px;
+    margin: 0 auto 0 0;
+    color: #d95500;
+    font-size: clamp(14px, 3.8vw, 18px);
 }
 
 .chat-modal-content .modal-close-button {
@@ -762,8 +792,11 @@ tr.athing.comtr.noshow .comhead .togg {
 }
 
 .chat-model-indicator {
-    font-style: italic;
-    color: #828282;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #666;
 }
 
 .chat-clear-button {
@@ -801,77 +834,65 @@ tr.athing.comtr.noshow .comhead .togg {
     background-color: #ffffff; /* White background for chat */
     border-radius: 4px;
     padding: 10px;
-    min-height: 200px; /* Ensure a minimum height */
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
 }
 
 .chat-message {
-    margin-bottom: 12px;
-    line-height: 1.5;
-    font-size: 13px; /* Slightly larger than default HN text */
+    margin-bottom: 14px;
+    line-height: 1.65;
+    font-size: 14px;
+    color: #333;
 }
 
-.chat-message strong {
-    font-weight: bold;
-    margin-right: 5px;
+.chat-message > strong,
+.chat-system-details summary strong {
+    font-size: 12px;
+    margin-right: 8px;
 }
 
-.chat-message-user {
-    color: #000000; /* Black for user text */
-}
-.chat-message-user strong {
-    color: #0055cc; /* Blue for 'You:' */
-}
+.chat-system-details summary strong { display: inline-block; }
+.chat-message-user > strong { color: #0055cc; }
+.chat-message-llm > strong { color: #d95500; }
 
-.chat-message-llm {
-    color: #333333; /* Dark gray for LLM text */
+.chat-message-body > :first-child { margin-top: 0; }
+.chat-message-body > :last-child { margin-bottom: 0; }
+.chat-message-body p { margin: 0.5em 0; }
+.chat-message-body :is(h1, h2, h3, h4, h5) {
+    font-size: 1.1em;
+    line-height: 1.4;
+    margin: 1em 0 0.35em;
 }
-.chat-message-llm strong {
-    color: #ff6600; /* HN orange for 'LLM:' */
+.chat-message-body :is(ul, ol) { padding-left: 1.6em; }
+.chat-message-body img { max-width: 100%; height: auto; }
+.chat-message-body pre {
+    overflow-x: auto;
+    padding: 10px;
+    background: #f6f6ef;
+    border-radius: 4px;
+    white-space: pre;
 }
-.chat-message-llm span p:first-child {
-    margin-top: 0; /* Remove extra margin from markdown rendering */
-}
-.chat-message-llm span p:last-child {
-    margin-bottom: 0; /* Remove extra margin from markdown rendering */
-}
-
 
 .chat-message-system {
-    color: #666666; /* Gray for system messages */
-    font-style: italic;
     font-size: 12px;
-    /* text-align: center; Removed for left alignment */
-    margin-top: 5px;
-    margin-bottom: 15px;
-}
-.chat-message-system strong {
-    color: #555555;
+    color: #555;
+    background: #f6f6ef;
+    border-radius: 4px;
+    padding: 6px 10px;
 }
 
-.chat-context-loaded-body {
-    display: inline-block;
-    max-width: calc(100% - 4.5em);
-    vertical-align: top;
-}
-
-.chat-context-summary {
-    white-space: pre-line;
-}
-
-.chat-context-details {
-    margin-top: 6px;
-}
-
-.chat-context-details summary {
+.chat-system-details summary {
     cursor: pointer;
-    color: #0055cc;
-    font-style: normal;
+    white-space: pre-line;
     user-select: none;
 }
 
-.chat-context-details summary:hover {
-    text-decoration: underline;
-}
+.chat-system-details summary:hover { color: #0055cc; }
+.chat-system-details[open] summary { margin-bottom: 6px; }
 
 .chat-context-preview {
     margin: 6px 0 0;
@@ -882,8 +903,8 @@ tr.athing.comtr.noshow .comhead .togg {
     border-radius: 4px;
     background: #fafafa;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 10px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.5;
     white-space: pre-wrap;
     word-break: break-word;
     color: #333;
@@ -901,7 +922,10 @@ tr.athing.comtr.noshow .comhead .togg {
 }
 
 .chat-input {
-    flex-grow: 1;
+    flex: 1 1 auto;
+    width: 0;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 8px 10px;
     border: 1px solid #ccc;
     border-radius: 4px;
@@ -910,7 +934,7 @@ tr.athing.comtr.noshow .comhead .togg {
     font-size: 13px;
     resize: vertical; /* Allow vertical resize */
     min-height: 40px; /* Minimum height for textarea */
-    max-height: 150px; /* Maximum height before scrolling */
+    max-height: min(150px, 25dvh);
 }
 
 .chat-send-button {
@@ -932,6 +956,14 @@ tr.athing.comtr.noshow .comhead .togg {
 .chat-send-button:disabled {
     background-color: #cccccc;
     cursor: not-allowed;
+}
+
+@media (max-height: 550px), (max-width: 480px) {
+    .chat-modal-content { height: calc(100dvh - 16px); }
+    .chat-modal-content .modal-header,
+    .chat-conversation-area { margin-bottom: 6px; }
+    .chat-input-area { padding-top: 6px; }
+    .chat-context-selector { padding: 4px; }
 }
 
 /* Ensure links within chat messages are styled */

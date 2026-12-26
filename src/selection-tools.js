@@ -318,7 +318,11 @@ class SelectionTools {
         const forbidden =
             'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
         if (startEl.closest(forbidden) || endEl.closest(forbidden)) return null;
-        if (startEl.closest(SelectionTools.EXT_UI_SELECTOR)
+        // Allow selections wholly inside one summary body, including across paragraphs.
+        const summary = startEl.closest('.summary-panel .summary-text');
+        if (summary) {
+            if (!summary.contains(endEl)) return null;
+        } else if (startEl.closest(SelectionTools.EXT_UI_SELECTOR)
             || endEl.closest(SelectionTools.EXT_UI_SELECTOR)) return null;
 
         // Visible client rects (rejects hidden/offscreen content)

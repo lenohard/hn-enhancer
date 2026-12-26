@@ -75,8 +75,19 @@ class ChatModal {
     this.closeButton = document.createElement("button");
     this.closeButton.textContent = "×";
     this.closeButton.className = "modal-close-button chat-close-button";
-    header.appendChild(title);
-    header.appendChild(this.closeButton);
+    const resizeButton = document.createElement("button");
+    resizeButton.type = "button";
+    resizeButton.className = "chat-resize-button";
+    resizeButton.textContent = "Expand";
+    resizeButton.setAttribute("aria-pressed", "false");
+    resizeButton.addEventListener("click", () => {
+      const expanded = modalContent.classList.toggle("is-expanded");
+      resizeButton.setAttribute("aria-pressed", String(expanded));
+      resizeButton.textContent = expanded ? "Restore" : "Expand";
+    });
+    this.closeButton.type = "button";
+    this.closeButton.setAttribute("aria-label", "Close chat");
+    header.append(title, resizeButton, this.closeButton);
 
     // Context Selector Area — radios are populated dynamically per-site/per-mode
     // by _rebuildContextOptions() whenever open() / openForPost() is called.
@@ -96,7 +107,10 @@ class ChatModal {
 
     this.conversationArea = document.createElement("div");
     this.conversationArea.className = "chat-conversation-area";
-    this.conversationArea.textContent = "Loading context..."; // Placeholder
+    this.conversationArea.setAttribute("role", "log");
+    this.conversationArea.setAttribute("aria-live", "off");
+    this.conversationArea.tabIndex = 0;
+    this.conversationArea.textContent = "Loading context...";
 
     // Input Area
     const inputArea = document.createElement("div");
@@ -227,7 +241,8 @@ class ChatModal {
 
     // Close on Escape key
     this.modalElement.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
+      e.stopPropagation();
+      if (e.key === "Escape" && !e.isComposing) {
         this.hide();
       }
     });
@@ -528,6 +543,7 @@ class ChatModal {
     if (!this.modalElement) return;
     this.modalElement.style.display = "flex";
     this.isVisible = true;
+    this.conversationArea.focus({ preventScroll: true });
     this.enhancer.logDebug("Chat modal shown.");
   }
 
@@ -570,153 +586,79 @@ class ChatModal {
    * @private
    */
   _displayMessage(text, sender, isStreaming = false, replaceStreaming = false) {
-    // Find and remove the specific "Gathering context..." message element if it exists
-    const gatheringMsgElement = Array.from(
-      this.conversationArea.querySelectorAll(".chat-message-system")
-    ).find((el) => el.textContent.includes("Gathering context..."));
-    if (gatheringMsgElement) {
-      gatheringMsgElement.remove();
+    this._clearContextPlaceholders();
+    const area = this.conversationArea;
+    const follow =
+      sender === "user" || area.scrollHeight - area.clientHeight - area.scrollTop < 40;
+    const scrollTop = area.scrollTop;
+    const streaming = sender === "llm" && isStreaming;
+    let body = streaming ? this.currentLlmMessageElement : null;
+    if (!body) {
+      const message = document.createElement("div");
+      message.classList.add("chat-message", `chat-message-${sender}`);
+      body = document.createElement("div");
+      body.className = "chat-message-body";
+      if (sender === "system") {
+        if (text === "Gathering context...") message.classList.add("chat-gathering");
+        const status = text.match(/\[(?:已加载|包含) [^\]]+\]$/)?.[0];
+        const long = text.length > 240 || text.split("\n").length > 4;
+        const caption = status || (long ? text.slice(0, 70) + "…" : "");
+        this._appendSystemDetails(message, body, caption, !long && !status);
+      } else {
+        const label = document.createElement("strong");
+        label.textContent = sender === "user" ? "You" : "LLM";
+        message.append(label, body);
+      }
+      area.appendChild(message);
     }
+    this.currentLlmMessageElement = streaming ? body : null;
 
+    const markdown = this.enhancer.markdownUtils;
     if (sender === "llm") {
       text = MarkdownUtils.stripThinkingContent(text);
-    }
-
-    // Clear any remaining initial placeholder like "Loading context..."
-    const initialPlaceholder = this.conversationArea.querySelector("p > em");
-    if (initialPlaceholder) {
-      initialPlaceholder.remove();
-    }
-
-    // Streaming LLM messages render the entire accumulated markdown each time
-    if (sender === "llm" && isStreaming) {
-      let textElement = this.currentLlmMessageElement;
-
-      if (!textElement) {
-        const messageElement = document.createElement("div");
-        messageElement.classList.add("chat-message", "chat-message-llm");
-
-        const senderElement = document.createElement("strong");
-        senderElement.textContent = "LLM: ";
-
-        textElement = document.createElement("span");
-
-        messageElement.appendChild(senderElement);
-        messageElement.appendChild(textElement);
-        this.conversationArea.appendChild(messageElement);
-
-        this.currentLlmMessageElement = textElement;
+      if (streaming) {
+        text = replaceStreaming ? text : (body.dataset.rawMarkdown || "") + text;
+        body.dataset.rawMarkdown = text;
       }
-
-      const existingMarkdown = textElement.dataset.rawMarkdown || "";
-      const updatedMarkdown = replaceStreaming
-        ? text
-        : existingMarkdown + text;
-      textElement.dataset.rawMarkdown = updatedMarkdown;
-
-      const { text: tokenizedText, tokens: paraTokens } =
-        MarkdownUtils.tokenizeParagraphRefs(updatedMarkdown);
-
-      let html = this.enhancer.markdownUtils.replacePathsWithCommentLinks(
-        this.enhancer.markdownUtils.convertMarkdownToHTML(tokenizedText),
-        this.commentPathToIdMap
+      const { text: tokenized, tokens } = MarkdownUtils.tokenizeParagraphRefs(text);
+      const html = markdown.replacePathsWithCommentLinks(
+        markdown.convertMarkdownToHTML(tokenized), this.commentPathToIdMap
       );
-      html = MarkdownUtils.restoreParagraphRefTokens(html, paraTokens);
-      textElement.innerHTML = html;
-
-      this._addCommentLinkHandlers(textElement);
-      this._addParagraphRefHandlers(textElement);
-
-      // Scroll to bottom after updating the streaming content
-      this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
-      return;
-    }
-
-    // Otherwise, create a new message element
-    const messageElement = document.createElement("div");
-    messageElement.classList.add("chat-message", `chat-message-${sender}`);
-
-    const senderElement = document.createElement("strong");
-    senderElement.textContent =
-      sender === "user" ? "You: " : sender === "llm" ? "LLM: " : "System: ";
-
-    const textElement = document.createElement("span");
-
-    // 根据发送者类型处理文本
-    if (sender === "llm") {
-      // 处理LLM回复中的评论引用和段落引用
-      const { text: tokenizedText, tokens: paraTokens } =
-        MarkdownUtils.tokenizeParagraphRefs(text);
-
-      let html = this.enhancer.markdownUtils.replacePathsWithCommentLinks(
-        this.enhancer.markdownUtils.convertMarkdownToHTML(tokenizedText),
-        this.commentPathToIdMap
-      );
-      html = MarkdownUtils.restoreParagraphRefTokens(html, paraTokens);
-      textElement.innerHTML = html;
+      body.innerHTML = MarkdownUtils.restoreParagraphRefTokens(html, tokens);
+      this._addParagraphRefHandlers(body);
     } else {
-      // 普通Markdown渲染
-      let processedText = text;
-      // 仅在 system 消息且有目标评论时，将“目标评论”或“当前评论”变成 markdown 链接
-      if (
-        sender === "system" &&
-        this.targetCommentElement &&
-        this.targetCommentElement.id
-      ) {
-        // 用特殊协议标记，后续渲染后再替换为真正的跳转链接
-        processedText = processedText.replace(
-          /(目标评论|当前评论)/,
-          "[$1](hn-enhancer://target-comment)"
-        );
+      const targetId = sender === "system" && this.targetCommentElement?.id;
+      if (targetId) {
+        text = text.replace(/(目标评论|当前评论)/, "[$1](hn-enhancer://target-comment)");
       }
-      // 先做 markdown 渲染
-      let html = this.enhancer.markdownUtils.convertMarkdownToHTML(
-        processedText
-      );
-      // 对于 system 消息，替换 hn-enhancer://target-comment 链接为可点击跳转
-      if (
-        sender === "system" &&
-        this.targetCommentElement &&
-        this.targetCommentElement.id
-      ) {
-        const commentId = this.targetCommentElement.id;
-        // 匹配 <a href="hn-enhancer://target-comment">目标评论</a>
-        html = html.replace(
-          /<a href="hn-enhancer:\/\/target-comment">([^<]+)<\/a>/,
-          `<a href="#" data-comment-link="true" data-comment-id="${commentId}">$1</a>`
-        );
+      body.innerHTML = markdown.convertMarkdownToHTML(text);
+      const target = body.querySelector('a[href="hn-enhancer://target-comment"]');
+      if (targetId && target) {
+        target.href = "#";
+        target.dataset.commentLink = "true";
+        target.dataset.commentId = targetId;
       }
-      textElement.innerHTML = html;
     }
+    this._addCommentLinkHandlers(body);
+    area.scrollTop = follow ? area.scrollHeight : scrollTop;
+  }
 
-    messageElement.appendChild(senderElement);
-    messageElement.appendChild(textElement);
-    this.conversationArea.appendChild(messageElement);
-
-    this.currentLlmMessageElement = null; // Reset if not streaming LLM
-
-    // 为LLM消息中的评论链接和段落引用添加点击事件
-    if (sender === "llm") {
-      this._addCommentLinkHandlers(textElement);
-      this._addParagraphRefHandlers(textElement);
-    }
-
-    // Scroll to bottom
-    this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
+  _appendSystemDetails(message, body, caption, open) {
+    const details = document.createElement("details");
+    details.className = "chat-system-details";
+    details.open = open;
+    const summary = document.createElement("summary");
+    const label = document.createElement("strong");
+    label.textContent = "System";
+    summary.append(label, caption);
+    details.append(summary, body);
+    message.appendChild(details);
   }
 
   _clearContextPlaceholders() {
-    const gatheringMsgElement = Array.from(
-      this.conversationArea.querySelectorAll(".chat-message-system")
-    ).find((el) => el.textContent.includes("Gathering context..."));
-    if (gatheringMsgElement) {
-      gatheringMsgElement.remove();
-    }
-
-    const initialPlaceholder = this.conversationArea.querySelector("p > em");
-    if (initialPlaceholder) {
-      initialPlaceholder.remove();
-    }
+    const area = this.conversationArea;
+    if (area.textContent === "Loading context...") area.replaceChildren();
+    area.querySelector(":scope > .chat-gathering")?.remove();
   }
 
   /**
@@ -918,15 +860,7 @@ class ChatModal {
       "chat-context-loaded"
     );
 
-    const senderElement = document.createElement("strong");
-    senderElement.textContent = "System: ";
-
-    const body = document.createElement("div");
-    body.classList.add("chat-context-loaded-body");
-
-    const summary = document.createElement("div");
-    summary.classList.add("chat-context-summary");
-    summary.textContent = this._buildPostBodyContextSummary(
+    const caption = this._buildPostBodyContextSummary(
       contextType,
       {
         paraCount,
@@ -939,26 +873,10 @@ class ChatModal {
       summaryEntry,
       resumed
     );
-    body.appendChild(summary);
-
-    if (contextContent) {
-      const details = document.createElement("details");
-      details.classList.add("chat-context-details");
-
-      const summaryToggle = document.createElement("summary");
-      summaryToggle.textContent = "View context content";
-      details.appendChild(summaryToggle);
-
-      const preview = document.createElement("pre");
-      preview.classList.add("chat-context-preview");
-      preview.textContent = contextContent;
-      details.appendChild(preview);
-
-      body.appendChild(details);
-    }
-
-    messageElement.appendChild(senderElement);
-    messageElement.appendChild(body);
+    const preview = document.createElement("pre");
+    preview.className = "chat-context-preview";
+    preview.textContent = contextContent;
+    this._appendSystemDetails(messageElement, preview, caption, false);
     this.conversationArea.appendChild(messageElement);
     this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
   }
