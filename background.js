@@ -217,6 +217,32 @@ async function removeSubstackCustomDomain(hostname) {
 
 
 
+// Only local unpacked builds have a build fingerprint. Never poll a remote URL.
+const BUILD_CHECK_ALARM = "hn-local-build";
+const loadedBuild = chrome.runtime.getManifest?.().version_name;
+
+async function checkLocalBuild() {
+  const response = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
+  if (!response.ok) return;
+  const { version_name: nextBuild } = await response.json();
+  if (!nextBuild) return;
+  // Avoid a reload loop if the browser still serves the previous worker.
+  const { pendingBuild } = await chrome.storage.local.get("pendingBuild");
+  if (nextBuild === loadedBuild) {
+    if (pendingBuild) await chrome.storage.local.remove("pendingBuild");
+    return;
+  }
+  if (pendingBuild === nextBuild) return;
+  await chrome.storage.local.set({ pendingBuild: nextBuild });
+  chrome.runtime.reload();
+}
+
+if (loadedBuild && chrome.alarms) {
+  chrome.alarms.get(BUILD_CHECK_ALARM).then((alarm) => {
+    if (!alarm) return chrome.alarms.create(BUILD_CHECK_ALARM, { periodInMinutes: 1 });
+  }).catch(console.warn);
+}
+
 // 启用安装处理程序
 chrome.runtime.onInstalled.addListener(onInstalled);
 chrome.runtime.onStartup.addListener(() => {
@@ -308,6 +334,10 @@ if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged)
 
 if (typeof chrome !== "undefined" && chrome.alarms && chrome.alarms.onAlarm) {
   chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === BUILD_CHECK_ALARM) {
+      checkLocalBuild().catch(console.warn);
+      return;
+    }
     if (alarm.name !== CONFIG_SYNC_ALARM) return;
     runConfigSync("alarm").catch((error) => console.error("[CONFIG-SYNC] alarm run failed:", error));
   });

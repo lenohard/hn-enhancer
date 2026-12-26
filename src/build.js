@@ -1,4 +1,5 @@
 import fs from "fs";
+import { createHash } from "node:crypto";
 import path from "path";
 import archiver from "archiver";
 
@@ -96,6 +97,18 @@ async function buildForBrowser(outputDir, outputFile, manifest) {
   IMAGE_FILES.forEach((file) => {
     fs.copyFileSync(path.join("images", file), path.join(imagesPath, file));
   });
+
+  // Identify the actual packaged bytes, even when the release version stays the same.
+  if (outputDir === OUTPUT_DIR_CHROME) {
+    const hash = createHash("sha256").update(JSON.stringify(manifest));
+    for (const file of fs.readdirSync(outputPath, { recursive: true }).sort()) {
+      const filename = path.join(outputPath, file);
+      if (fs.statSync(filename).isFile()) {
+        hash.update(file).update(fs.readFileSync(filename));
+      }
+    }
+    manifest.version_name = `${manifest.version} + ${hash.digest("hex").slice(0, 12)}`;
+  }
 
   // Copy manifest file
   console.log(`Copying manifest file for ${outputDir}...`);
