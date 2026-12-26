@@ -153,9 +153,9 @@ class ChatModal {
     const pager = document.createElement("nav");
     pager.className = "chat-reader-pager";
     pager.setAttribute("aria-label", "Chat pages");
-    pager.innerHTML = `<button type="button" aria-label="Previous page" title="Previous (← / Page Up)">←</button>
+    pager.innerHTML = `<button type="button" aria-label="Previous page" aria-keyshortcuts="ArrowLeft PageUp" title="Previous (← / Page Up)">←</button>
       <span aria-live="polite"></span>
-      <button type="button" aria-label="Next page" title="Next (→ / Page Down)">→</button>`;
+      <button type="button" aria-label="Next page" aria-keyshortcuts="ArrowRight PageDown" title="Next (→ / Page Down)">→</button>`;
     modalContent.append(viewport, pager);
     modalContent.appendChild(inputArea);
     this.modalElement.appendChild(modalContent);

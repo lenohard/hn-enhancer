@@ -98,6 +98,20 @@ async function buildForBrowser(outputDir, outputFile, manifest) {
     fs.copyFileSync(path.join("images", file), path.join(imagesPath, file));
   });
 
+  // Chromium's content script loader rejects Unicode noncharacters even in valid UTF-8.
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const scripts = manifest.content_scripts.flatMap(entry => [...entry.js, ...(entry.css || [])]);
+  for (const script of new Set(scripts)) {
+    const bytes = fs.readFileSync(path.join(outputPath, script));
+    try {
+      if (/\p{Noncharacter_Code_Point}/u.test(decoder.decode(bytes))) {
+        throw new Error("Unicode noncharacter");
+      }
+    } catch (error) {
+      throw new Error(`Invalid content script encoding in ${script}: ${error.message}`);
+    }
+  }
+
   // Identify the actual packaged bytes, even when the release version stays the same.
   if (outputDir === OUTPUT_DIR_CHROME) {
     const hash = createHash("sha256").update(JSON.stringify(manifest));
