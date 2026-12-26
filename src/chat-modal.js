@@ -10,6 +10,8 @@ class ChatModal {
     this.enhancer = enhancerInstance;
     this.modalElement = null;
     this.conversationArea = null;
+    this.readerPage = 0;
+    this.readerPages = 1;
     this.inputElement = null;
     this.sendButton = null;
     this.closeButton = null;
@@ -81,7 +83,24 @@ class ChatModal {
     resizeButton.textContent = "Expand";
     resizeButton.setAttribute("aria-pressed", "false");
     resizeButton.addEventListener("click", () => {
+      const area = this.conversationArea;
+      const position = area.scrollTop / Math.max(1, area.scrollHeight);
+      const atEnd = area.scrollHeight - area.scrollTop - area.clientHeight < 40;
       const expanded = modalContent.classList.toggle("is-expanded");
+      if (expanded) {
+        area.scrollTop = 0;
+        // When caught up, start at the latest answer rather than its final lines.
+        if (atEnd && area.lastElementChild) {
+          this._showReaderElement(area.lastElementChild);
+        } else {
+          this._setReaderPage(0);
+          this._setReaderPage(Math.floor(position * this.readerPages));
+        }
+      } else {
+        area.style.transform = "";
+        area.scrollTop = area.scrollHeight * this.readerPage / this.readerPages;
+      }
+      area.focus({ preventScroll: true });
       resizeButton.setAttribute("aria-pressed", String(expanded));
       resizeButton.textContent = expanded ? "Restore" : "Expand";
     });
@@ -128,12 +147,90 @@ class ChatModal {
     modalContent.appendChild(header);
     modalContent.appendChild(this.contextSelectorContainer); // Add context selector
     modalContent.appendChild(sessionMeta);
-    modalContent.appendChild(this.conversationArea);
+    const viewport = document.createElement("div");
+    viewport.className = "chat-reader-viewport";
+    viewport.append(this.conversationArea);
+    const pager = document.createElement("nav");
+    pager.className = "chat-reader-pager";
+    pager.setAttribute("aria-label", "Chat pages");
+    pager.innerHTML = `<button type="button" aria-label="Previous page" title="Previous (← / Page Up)">←</button>
+      <span aria-live="polite"></span>
+      <button type="button" aria-label="Next page" title="Next (→ / Page Down)">→</button>`;
+    modalContent.append(viewport, pager);
     modalContent.appendChild(inputArea);
     this.modalElement.appendChild(modalContent);
 
     document.body.appendChild(this.modalElement);
     this.enhancer.logDebug("Chat modal element created and appended.");
+  }
+
+  // One turn advances a full row of columns, even when the last row is partial.
+  _setReaderPage(page) {
+    const area = this.conversationArea;
+    if (!this.isVisible || !area.closest(".chat-modal-content.is-expanded")) return;
+    const style = getComputedStyle(area);
+    const gap = parseFloat(style.columnGap);
+    const stride = area.getBoundingClientRect().width + gap;
+    // Round to whole columns first, since scrollWidth rounds fractional CSS pixels.
+    const columns = Number(style.columnCount);
+    const total = Math.round((area.scrollWidth + gap) * columns / stride);
+    this.readerPages = Math.max(1, Math.ceil(total / columns));
+    this.readerPage = Math.max(0, Math.min(page, this.readerPages - 1));
+    area.style.transform = `translateX(${-this.readerPage * stride}px)`;
+    const pager = this.modalElement.querySelector(".chat-reader-pager");
+    const label = `${this.readerPage + 1} / ${this.readerPages}`;
+    if (pager.children[1].textContent !== label) pager.children[1].textContent = label;
+    pager.firstElementChild.disabled = this.readerPage === 0;
+    pager.lastElementChild.disabled = this.readerPage === this.readerPages - 1;
+  }
+
+  _showReaderElement(element) {
+    const area = this.conversationArea;
+    const bounds = area.getBoundingClientRect();
+    const x = element.getBoundingClientRect().left - bounds.left;
+    const stride = bounds.width + parseFloat(getComputedStyle(area).columnGap);
+    this._setReaderPage(Math.floor((x + 1) / stride));
+  }
+
+  _setupReader() {
+    const area = this.conversationArea;
+    const pager = this.modalElement.querySelector(".chat-reader-pager");
+    const refresh = () => this._setReaderPage(this.readerPage);
+    new ResizeObserver(refresh).observe(area.parentElement);
+    area.addEventListener("toggle", refresh, true);
+    area.addEventListener("load", refresh, true);
+    pager.addEventListener("click", (event) => {
+      if (!event.target.matches("button")) return;
+      this._setReaderPage(this.readerPage + (event.target === pager.firstElementChild ? -1 : 1));
+      area.focus({ preventScroll: true });
+    });
+    area.addEventListener("focusin", (event) => {
+      if (event.target === area || !area.closest(".chat-modal-content.is-expanded")) return;
+      this._showReaderElement(event.target);
+    });
+    this.modalElement.addEventListener("keydown", (event) => {
+      if (!area.closest(".chat-modal-content.is-expanded") || event.isComposing ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const keys = { PageUp: -1, PageDown: 1 };
+      if (!event.target.closest("textarea, input, select, [contenteditable]")) {
+        Object.assign(keys, { ArrowLeft: -1, ArrowRight: 1, h: -1, l: 1, Home: -Infinity, End: Infinity });
+        if (event.target === area) keys[" "] = 1;
+      }
+      if (!Object.hasOwn(keys, event.key)) return;
+      event.preventDefault();
+      this._setReaderPage(this.readerPage + keys[event.key]);
+    });
+    let lastTurn = -Infinity;
+    area.parentElement.addEventListener("wheel", (event) => {
+      if (!area.closest(".chat-modal-content.is-expanded") || event.ctrlKey) return;
+      const nested = event.target.closest("pre, .hn-markdown-table-wrap, .chat-math");
+      if (nested && (nested.scrollHeight > nested.clientHeight || nested.scrollWidth > nested.clientWidth)) return;
+      event.preventDefault();
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (Math.abs(delta) < 1 || event.timeStamp - lastTurn < 200) return;
+      lastTurn = event.timeStamp;
+      this._setReaderPage(this.readerPage + Math.sign(delta));
+    }, { passive: false });
   }
 
   _ensureClearButton(sessionMeta) {
@@ -235,6 +332,8 @@ class ChatModal {
       this.modalElement.dataset.listenersAdded === "true"
     )
       return; // Prevent adding listeners multiple times
+
+    this._setupReader();
 
     // Close button
     this.closeButton.addEventListener("click", () => this.hide());
@@ -620,11 +719,13 @@ class ChatModal {
         text = replaceStreaming ? text : (body.dataset.rawMarkdown || "") + text;
         body.dataset.rawMarkdown = text;
       }
-      const { text: tokenized, tokens } = MarkdownUtils.tokenizeParagraphRefs(text);
+      const protectedText = MarkdownUtils.tokenizeChatLiterals(text);
+      const { text: tokenized, tokens } = MarkdownUtils.tokenizeParagraphRefs(protectedText.text);
       const html = markdown.replacePathsWithCommentLinks(
         markdown.convertMarkdownToHTML(tokenized), this.commentPathToIdMap
       );
       body.innerHTML = MarkdownUtils.restoreParagraphRefTokens(html, tokens);
+      MarkdownUtils.restoreChatLiterals(body, protectedText.literals);
       this._addParagraphRefHandlers(body);
     } else {
       const targetId = sender === "system" && this.targetCommentElement?.id;
@@ -640,7 +741,11 @@ class ChatModal {
       }
     }
     this._addCommentLinkHandlers(body);
-    area.scrollTop = follow ? area.scrollHeight : scrollTop;
+    if (area.closest(".chat-modal-content.is-expanded")) {
+      this._setReaderPage(sender === "user" ? Infinity : this.readerPage);
+    } else {
+      area.scrollTop = follow ? area.scrollHeight : scrollTop;
+    }
   }
 
   _appendSystemDetails(message, body, caption, open) {
@@ -878,6 +983,7 @@ class ChatModal {
     preview.textContent = contextContent;
     this._appendSystemDetails(messageElement, preview, caption, false);
     this.conversationArea.appendChild(messageElement);
+    this._setReaderPage(0);
     this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
   }
 

@@ -221,10 +221,10 @@ function copySrcDirectory(targetDir) {
   // Copy lib directory (e.g. readability.js)
   const libSourcePath = path.join("src", "lib");
   const libDestPath = path.join(srcTargetPath, "lib");
+  fs.mkdirSync(libDestPath, { recursive: true });
+  fs.copyFileSync("node_modules/temml/dist/temml.min.js", path.join(libDestPath, "temml.min.js"));
+  fs.copyFileSync("node_modules/temml/LICENSE", path.join(libDestPath, "temml.LICENSE"));
   if (fs.existsSync(libSourcePath)) {
-    if (!fs.existsSync(libDestPath)) {
-      fs.mkdirSync(libDestPath, { recursive: true });
-    }
     const libFiles = fs.readdirSync(libSourcePath).filter(f => f.endsWith('.js'));
     libFiles.forEach(file => {
       fs.copyFileSync(

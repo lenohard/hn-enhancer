@@ -739,6 +739,7 @@ tr.athing.comtr.noshow .comhead .togg {
     min-width: 0;
     min-height: 0;
     width: auto;
+    height: auto;
     margin: 0;
     font-family: inherit;
 }
@@ -842,6 +843,92 @@ tr.athing.comtr.noshow .comhead .togg {
     scrollbar-gutter: stable;
 }
 
+/* Use the browser's text fragmentation so selections and links span columns. */
+.chat-reader-viewport { display: contents; }
+.chat-reader-pager { display: none; }
+
+.chat-modal-content.is-expanded .chat-reader-viewport {
+    display: block;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: clip;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    background: white;
+    padding: 12px;
+    container-type: size;
+}
+
+.chat-modal-content.is-expanded .chat-conversation-area {
+    height: 100%;
+    column-count: 1;
+    column-fill: auto;
+    column-gap: 24px;
+    column-rule: 1px solid #eee;
+    overflow: visible;
+    scrollbar-gutter: auto;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+}
+.chat-reader-viewport:has(.chat-conversation-area:focus-visible) {
+    outline: 2px solid #d95500;
+}
+
+@container (min-width: 720px) {
+    .chat-modal-content.is-expanded .chat-conversation-area { column-count: 2; }
+}
+@container (min-width: 1320px) {
+    .chat-modal-content.is-expanded .chat-conversation-area { column-count: 3; }
+}
+
+.chat-modal-content.is-expanded .chat-reader-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.chat-reader-pager button {
+    border: 1px solid #d8d8d2;
+    border-radius: 4px;
+    padding: 2px 14px;
+    font-size: 16px;
+    color: #444;
+    background: white;
+    cursor: pointer;
+}
+.chat-reader-pager button:disabled { opacity: 0.4; cursor: default; }
+.chat-reader-pager button:hover:not(:disabled) { border-color: #ff6600; }
+
+.chat-modal-content.is-expanded .chat-message :is(pre, img, .hn-markdown-table-wrap, .chat-math) {
+    max-height: 100cqh;
+    break-inside: avoid;
+    object-fit: contain;
+}
+.chat-message :is(pre, .hn-markdown-table-wrap, .chat-math) {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: auto;
+}
+.chat-message .chat-math {
+    display: inline-block;
+    vertical-align: middle;
+    font: normal 1.12em math;
+}
+.chat-message .chat-math.display {
+    display: block;
+    margin: 0.6em 0;
+    padding: 0.2em 0;
+}
+.chat-math math { width: max-content; margin-inline: auto; }
+.chat-message :is(h1, h2, h3, h4, h5, strong, summary) { break-after: avoid; }
+
 .chat-message {
     margin-bottom: 14px;
     line-height: 1.65;
@@ -861,7 +948,15 @@ tr.athing.comtr.noshow .comhead .togg {
 
 .chat-message-body > :first-child { margin-top: 0; }
 .chat-message-body > :last-child { margin-bottom: 0; }
-.chat-message-body p { margin: 0.5em 0; }
+.chat-message-body p {
+    margin: 0.5em 0;
+    font: inherit;
+    color: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.chat-message-body :is(code, a) { overflow-wrap: anywhere; }
+.chat-message-body :not(pre) > code { white-space: pre-wrap; }
 .chat-message-body :is(h1, h2, h3, h4, h5) {
     font-size: 1.1em;
     line-height: 1.4;
@@ -937,7 +1032,7 @@ tr.athing.comtr.noshow .comhead .togg {
     max-height: min(150px, 25dvh);
 }
 
-.chat-send-button {
+#hn-enhancer-chat-modal .chat-send-button {
     padding: 8px 15px;
     background-color: #ff6600;
     color: white;
@@ -949,11 +1044,11 @@ tr.athing.comtr.noshow .comhead .togg {
     height: 40px; /* Match min-height of textarea */
 }
 
-.chat-send-button:hover {
+#hn-enhancer-chat-modal .chat-send-button:hover {
     background-color: #e65c00;
 }
 
-.chat-send-button:disabled {
+#hn-enhancer-chat-modal .chat-send-button:disabled {
     background-color: #cccccc;
     cursor: not-allowed;
 }

@@ -26,6 +26,59 @@ class MarkdownUtils {
         return cleaned.replace(/^\s*\n/, '');
     }
 
+    // Protect TeX and literal code from Markdown emphasis, links and source references.
+    static tokenizeChatLiterals(text) {
+        const literals = [];
+        const pattern = /```([\s\S]*?)(?:```|$)|`([^`\n]+)`|\\\[([\s\S]*?)(?:\\\]|$)|\\\(([\s\S]*?)(?:\\\)|$)|\$\$([\s\S]*?)(?:\$\$|$)|(?<![\\$])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g;
+        text = text.replace(pattern, (raw, block, code, display, inline, dollars, single) => {
+            const source = block ?? code ?? display ?? inline ?? dollars ?? single;
+            const isCode = block !== undefined || code !== undefined;
+            const isBlock = block !== undefined || display !== undefined || dollars !== undefined;
+            const incomplete = !isCode && raw.length < source.length + (single !== undefined ? 2 : 4);
+            literals.push({ raw, source, isCode, isBlock, incomplete });
+            return `\uE002${literals.length - 1}\uE003`;
+        });
+        return { text, literals };
+    }
+
+    // Restore only in text nodes. Never insert generated markup into a link attribute.
+    static restoreChatLiterals(body, literals) {
+        if (!literals.length) return;
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) {
+            if (walker.currentNode.data.includes('\uE002')) nodes.push(walker.currentNode);
+        }
+        for (const node of nodes) {
+            const parts = node.data.split(/\uE002(\d+)\uE003/g);
+            node.replaceWith(...parts.map((part, index) => {
+                if (index % 2 === 0) return part;
+                const literal = literals[Number(part)];
+                if (!literal || literal.incomplete) return literal?.raw ?? '';
+                const { source, isBlock, isCode } = literal;
+                if (isCode) {
+                    const code = document.createElement('code');
+                    code.textContent = source;
+                    if (!isBlock) return code;
+                    const pre = document.createElement('pre');
+                    pre.append(code);
+                    return pre;
+                }
+                const span = document.createElement('span');
+                span.className = isBlock ? 'chat-math display' : 'chat-math';
+                try {
+                    temml.render(source, span, {
+                        displayMode: isBlock, trust: false, throwOnError: true,
+                        maxExpand: 500, maxSize: [50, 50]
+                    });
+                    return span;
+                } catch {
+                    return literal.raw;
+                }
+            }));
+        }
+    }
+
     /**
      * Converts markdown text to HTML
      * @param {string} markdown - The markdown text to convert
@@ -157,9 +210,9 @@ class MarkdownUtils {
             .replace(/^\s*(\d+)\.\s(.+)/gim, '<li>$2</li>')
 
             // Bold and Italic
-            .replace(/\*\*(?=\S)([^\*]+?\S)\*\*/g, '<strong>$1</strong>')
-            .replace(/\*(?=\S)([^\*]+?\S)\*/g, '<em>$1</em>')
-            .replace(/_(?=\S)([^\*]+?\S)_/g, '<em>$1</em>')
+            .replace(/\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*/g, '<strong>$1</strong>')
+            .replace(/(?<!\*)\*(?![\s*])([^*\n]+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>')
+            .replace(/(?<!\w)_(?![\s_])([^_\n]+?)(?<!\s)_(?!\w)/g, '<em>$1</em>')
 
             // Images and links
             .replace(/!\[(.*?)\]\((.*?)\)/gim, "<img alt='$1' src='$2' />")

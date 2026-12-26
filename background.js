@@ -36,6 +36,7 @@ const HN_CONTENT_SCRIPT_JS = [
   "src/summarization.js",
   "src/author-tracking.js",
   "src/ui-components.js",
+  "src/lib/temml.min.js",
   "src/chat-modal.js",
   "src/hub-panel.js",
   "src/extract-panel.js",
