@@ -37,7 +37,7 @@ class SelectionTools {
     static BLOCK_TAGS = /^(P|LI|DD|DT|BLOCKQUOTE|PRE|TD|TH|CAPTION|FIGCAPTION|H[1-6]|DIV|SECTION|ARTICLE)$/;
     // Extension-owned UI whose selections must be ignored.
     static EXT_UI_SELECTOR = [
-        ".hn-hub-panel", "#hn-enhancer-chat-modal", ".summary-panel",
+        ".hn-hub-panel", "#hn-enhancer-chat-modal",
         ".keyboard-help-modal", ".hn-extract-panel", ".hn-save-toast",
         ".hn-selection-fab", ".hn-selection-lookup",
     ].join(", ");
