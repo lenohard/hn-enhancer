@@ -178,7 +178,7 @@ class HubPanel {
     let modelsByName = new Map();
 
     const normalizeUrl = (url) =>
-      (url || 'http://127.0.0.1:4000').trim().replace(/\/$/, '');
+      (url || 'http://127.0.0.1:3425').trim().replace(/\/$/, '');
     const cacheKey = 'openai-router-models-cache';
 
     const readSettings = async () => {

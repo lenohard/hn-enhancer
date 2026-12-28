@@ -449,7 +449,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const maxTokens = settingsData.settings?.maxTokens || 100000;
           const temperature = settingsData.settings?.temperature || 0.7;
           const routerSettings = settingsData.settings?.["openai-router"] || {};
-          const routerUrl = routerSettings.url || "http://127.0.0.1:4000";
+          const routerUrl = routerSettings.url || "http://127.0.0.1:3425";
           const legacyProtocol = isHNLegacyRouterProtocolSettings(routerSettings);
           const protocol = getHNOpenAIRouterProtocol(
             model,
@@ -591,7 +591,10 @@ function handleStreamingMessage(
                   console.log("流处理完成");
                   if (!hasResponded) {
                     hasResponded = true;
-                    sendResponse({ success: true, streaming: true, done: true });
+                    sendResponse({
+                      success: true,
+                      data: { streaming: true, done: true },
+                    });
                   }
                   break;
                 }
@@ -609,8 +612,7 @@ function handleStreamingMessage(
                         hasResponded = true;
                         sendResponse({
                           success: true,
-                          streaming: true,
-                          done: true,
+                          data: { streaming: true, done: true },
                         });
                       }
                       return;
@@ -703,7 +705,7 @@ async function handleChatRequest(data) {
   const settingsData = await chrome.storage.sync.get("settings");
   const model = settingsData.settings?.["openai-router"]?.model;
   const apiKey = settingsData.settings?.["openai-router"]?.apiKey;
-  const routerUrl = url || settingsData.settings?.["openai-router"]?.url || "http://127.0.0.1:4000";
+  const routerUrl = url || settingsData.settings?.["openai-router"]?.url || "http://127.0.0.1:3425";
   const routerSettings = settingsData.settings?.["openai-router"] || {};
   const protocol = getHNOpenAIRouterProtocol(
     model,
@@ -956,7 +958,7 @@ async function handleOpenAIRouterRequest(data) {
     model,
     messages,
     streaming = false,
-    url = "http://127.0.0.1:4000",
+    url = "http://127.0.0.1:3425",
   } = data;
   const protocol = getHNOpenAIRouterProtocol(model, data.protocol, url);
 
@@ -1031,7 +1033,7 @@ async function handleOpenAIRouterRequest(data) {
 
 // Handle fetching OpenAI Router models
 async function handleFetchOpenAIRouterModels(data) {
-  const { apiKey, url = "http://127.0.0.1:4000" } = data;
+  const { apiKey, url = "http://127.0.0.1:3425" } = data;
 
   console.log("Processing fetch OpenAI Router models request");
 

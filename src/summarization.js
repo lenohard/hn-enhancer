@@ -2727,7 +2727,7 @@ ${languageInstruction}`;
     maxTokens,
     streamingEnabled,
     isRouter = false,
-    routerUrl = "http://127.0.0.1:4000",
+    routerUrl = "http://127.0.0.1:3425",
     imageUrls = [],
     screenshot = null,
     userPromptIsFinal = false,

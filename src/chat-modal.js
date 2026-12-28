@@ -2030,7 +2030,7 @@ ${systemPromptIntro}
         sessionId: this.routerSessionId || (this.routerSessionId = crypto.randomUUID()),
       };
 
-      requestData.url = settings.routerUrl || "http://127.0.0.1:4000";
+      requestData.url = settings.routerUrl || "http://127.0.0.1:3425";
       requestData.model = model;
       requestData.protocol = settings.protocol || "chat-completions";
       requestData.maxTokens = settings.maxTokens || 100000;

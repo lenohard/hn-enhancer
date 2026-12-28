@@ -37,8 +37,8 @@
 
     const DEFAULT_CONFIG = {
         enabled: false,
-        baseUrl: "",
-        username: "",
+        baseUrl: "https://mathemac-mini.tailb0587a.ts.net/dav/sync",
+        username: "admin",
         password: "",
         directory: "hn-enhancer",
         autoSync: true,

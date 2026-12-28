@@ -1,5 +1,9 @@
 let toastTimer;
 
+const DEFAULT_ROUTER_URL = "http://127.0.0.1:3425";
+const DEFAULT_ROUTER_MODEL = "qwen-cn/deepseek-v4.1-flash-1214";
+const DEFAULT_ROUTER_PROTOCOL = "responses";
+
 function showToast(message, type = "success") {
   const toast = document.getElementById("options-toast");
   if (!toast) return;
@@ -116,7 +120,7 @@ async function saveSettings() {
 
     const settings = {
       providerSelection: "openai-router",
-      language: fieldValue("language-select", "en"),
+      language: fieldValue("language-select", "zh"),
       streamingEnabled: fieldChecked("streaming-enabled"),
       autoSummary: fieldChecked("auto-summary"),
       bodyEnabled: fieldChecked("body-enabled", true),
@@ -127,9 +131,9 @@ async function saveSettings() {
       maxYouTubeComments: maxYouTubeCommentsField.value,
       "openai-router": {
         apiKey: fieldValue("router-key"),
-        model: fieldValue("router-model").trim(),
-        url: fieldValue("router-url", "http://127.0.0.1:4000").trim(),
-        protocol: fieldValue("router-protocol", "auto"),
+        model: fieldValue("router-model", DEFAULT_ROUTER_MODEL).trim(),
+        url: fieldValue("router-url", DEFAULT_ROUTER_URL).trim(),
+        protocol: fieldValue("router-protocol", DEFAULT_ROUTER_PROTOCOL),
         protocolVersion:
           globalThis.HN_OPENAI_ROUTER_PROTOCOL_VERSION || 2,
         supportsImages: fieldChecked("router-model-supports-images"),
@@ -250,8 +254,11 @@ function getRouterProtocol(model, override, url, legacyAutoProtocol = false) {
 function resolveStoredProtocol(routerSettings) {
   const stored = routerSettings.protocol;
   const protocolPaths = globalThis.HN_OPENAI_ROUTER_PROTOCOL_PATHS || {};
+  if (stored === "auto") {
+    return stored;
+  }
   if (!protocolPaths[stored]) {
-    return "auto";
+    return DEFAULT_ROUTER_PROTOCOL;
   }
   const legacy = globalThis.isHNLegacyRouterProtocolSettings
     ? globalThis.isHNLegacyRouterProtocolSettings(routerSettings)
@@ -774,13 +781,14 @@ async function loadSettings() {
         document.getElementById("router-key").value =
           settings["openai-router"].apiKey || "";
         document.getElementById("router-url").value =
-          settings["openai-router"].url || "http://127.0.0.1:4000";
+          settings["openai-router"].url || DEFAULT_ROUTER_URL;
       }
 
       await initRouterModelPicker();
       const routerModelElement = document.getElementById("router-model");
       if (routerModelElement) {
-        routerModelElement.value = settings["openai-router"]?.model || "";
+        routerModelElement.value =
+          settings["openai-router"]?.model || DEFAULT_ROUTER_MODEL;
         document.getElementById("router-protocol").value = resolveStoredProtocol(
           settings["openai-router"] || {}
         );
