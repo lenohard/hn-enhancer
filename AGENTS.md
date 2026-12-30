@@ -802,4 +802,4 @@ Extended the chat modal so sites that summarize an *article body* (not a comment
 
 ## 发布到 ShareHub
 
-浏览器扩展 zip 要同步到 ShareHub 资源 tab：构建/发版完成后在本机运行 `~/projects/share-hub/scripts/publish-hn-enhancer.sh`（脚本内会跑 `pnpm run release-build`；已构建过用 `--no-build`）。脚本自动拷贝 chrome/firefox zip 到 `files/extensions/hn-enhancer/`（文件名含时间与 git 版本）、保留每浏览器最近 3 个版本。只构建不发布的话资源 tab 不会更新。
+浏览器扩展 zip 要同步到 ShareHub 资源 tab：构建/发版完成后在本机运行 `~/projects/share-hub/scripts/publish-hn-enhancer.sh`（脚本内会跑 `pnpm run release-build`；已构建过用 `--no-build`）。脚本自动拷贝 chrome/firefox zip 到 `files/extensions/hn-enhancer/`（文件名含时间与 git 版本），每个浏览器只保留最新版本（旧版自动删除）。只构建不发布的话资源 tab 不会更新。
